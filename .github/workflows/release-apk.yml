@@ -54,6 +54,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           ANDROID_VERSION_NAME: ${{ github.ref_name }}
+          CHAQUOPY_BUILD_PYTHON: ${{ env.pythonLocation }}/bin/python3
         run: |
           export ANDROID_VERSION_CODE=$((10 + GITHUB_RUN_NUMBER))
           gradle assembleRelease --no-daemon
