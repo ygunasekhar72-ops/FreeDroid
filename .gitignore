@@ -1,0 +1,28 @@
+# Build & IDE artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.idea/
+*.iml
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+dist/
+*.egg-info/
+
+# Signing keys & local APKs (NEVER commit private keys)
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+KEYSTORE_INFO.txt
+
+# OS
+.DS_Store
+Thumbs.db

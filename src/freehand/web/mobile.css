@@ -1,0 +1,415 @@
+/* Freehand-Mobile clean touch-first layout matching official FreeHand UI */
+
+:root {
+  --fh-mnav-height: 0px;
+  --fh-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --fh-safe-top: env(safe-area-inset-top, 0px);
+}
+
+html.fh-mobile,
+html.fh-mobile body {
+  width: 100%;
+  max-width: 100vw;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Force single-column full-width layout on all Android phones/tablets */
+html.fh-mobile #app,
+html.fh-mobile #app.drawer,
+html.fh-mobile #app.noside,
+html.fh-mobile #app.noside.drawer {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+  height: 100% !important;
+  padding-bottom: calc(var(--fh-mnav-height) + var(--fh-safe-bottom)) !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+html.fh-mobile main {
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+}
+
+/* Keep sidebar strictly off-canvas until user taps #menu (#app.nav) */
+html.fh-mobile #side,
+html.fh-mobile #app.noside #side {
+  display: flex !important;
+  position: fixed !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: auto !important;
+  width: min(300px, 84vw) !important;
+  max-width: 84vw !important;
+  z-index: 950 !important;
+  transform: translateX(-105%) !important;
+  transition: transform 0.2s ease !important;
+  padding-top: max(12px, var(--fh-safe-top)) !important;
+  padding-bottom: max(14px, var(--fh-safe-bottom)) !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+
+html.fh-mobile #app.nav #side {
+  transform: translateX(0) !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55) !important;
+  pointer-events: auto;
+}
+
+html.fh-mobile #scrim {
+  z-index: 860 !important;
+}
+
+html.fh-mobile #app.drawer:not(.nav) #scrim {
+  display: none !important;
+}
+
+html.fh-mobile #app.nav #scrim {
+  display: block !important;
+  z-index: 940 !important;
+}
+
+/* Always show hamburger button in header; remove macOS traffic-light padding */
+html.fh-mobile #menu {
+  display: inline-flex !important;
+}
+
+html.fh-mobile #head {
+  padding: max(8px, var(--fh-safe-top)) 12px 8px 12px !important;
+  min-height: 52px !important;
+  gap: 8px !important;
+}
+
+html.fh-mobile #log {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  overflow-x: hidden !important;
+}
+
+html.fh-mobile #dock {
+  padding: 0 10px 8px 10px !important;
+}
+
+html.fh-mobile #composer {
+  padding: 10px 10px 6px 12px !important;
+  border-radius: 14px !important;
+}
+
+/* Make welcome/onboarding cards fit narrow phone screens without clipping */
+html.fh-mobile .welcome,
+html.fh-mobile .welcome > *,
+html.fh-mobile .auth-cards,
+html.fh-mobile .auth-card {
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+/* Hide desktop drag/resize handles */
+html.fh-mobile .resize-handle,
+html.fh-mobile .drag {
+  display: none !important;
+}
+
+/* Workbench drawer (Files / Changes / Git / Preview) fills screen cleanly above bottom nav */
+html.fh-mobile #drawer {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: calc(var(--fh-mnav-height) + var(--fh-safe-bottom)) !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+  z-index: 880 !important;
+  border-left: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Integrated PTY terminal dock fits cleanly above bottom nav */
+html.fh-mobile #termdock {
+  max-height: 58vh;
+  z-index: 850;
+}
+
+/* Hidden offscreen input for clean Android Gboard/IME terminal entry */
+#fh-term-ime {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Touch-friendly minimum target size */
+html.fh-mobile button,
+html.fh-mobile .icon,
+html.fh-mobile .chip {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+/* Bottom navigation bar */
+#fh-mobile-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  height: calc(var(--fh-mnav-height) + var(--fh-safe-bottom));
+  padding-bottom: var(--fh-safe-bottom);
+  background: var(--bg, #141417);
+  border-top: 1px solid rgba(128, 128, 128, 0.25);
+  backdrop-filter: blur(12px);
+  box-sizing: border-box;
+}
+
+.fh-mnav-btn {
+  flex: 1 1 0;
+  height: var(--fh-mnav-height);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.68;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  border-top: 2px solid transparent;
+}
+.fh-mnav-btn.active {
+  opacity: 1;
+  border-top-color: currentColor;
+}
+
+/* First-run Android Keystore Onboarding bottom sheet */
+#fh-onboard-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.66);
+  padding: 12px 12px calc(16px + var(--fh-safe-bottom));
+  box-sizing: border-box;
+}
+#fh-onboard-sheet[hidden] {
+  display: none;
+}
+
+.fh-guard-card {
+  width: 100%;
+  max-width: 520px;
+  border-radius: 18px;
+  padding: 16px;
+  background: #1c1d22;
+  color: #f4f4f6;
+  border: 1px solid rgba(59, 130, 246, 0.5);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+}
+
+.fh-guard-badge {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #60a5fa;
+  margin-bottom: 6px;
+}
+
+.fh-onboard-title {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.fh-guard-reason {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.fh-onboard-label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fh-onboard-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #0f1014;
+  color: #f4f4f6;
+  font-size: 14px;
+}
+
+.fh-onboard-err {
+  margin: 0 0 10px;
+  color: #f87171;
+  font-size: 13px;
+}
+
+.fh-guard-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fh-guard-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fh-btn-allow {
+  background: #2563eb;
+  color: #fff;
+}
+.fh-btn-session {
+  background: #2d313d;
+  color: #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* Hide desktop keyboard shortcut badges on touchscreens */
+html.fh-mobile kbd { display: none !important; }
+
+/* Hide desktop keyboard shortcut hints on mobile touch screens */
+html.fh-mobile kbd,
+html.fh-mobile .kbd,
+html.fh-mobile .shortcut,
+html.fh-mobile .key-hint,
+html.fh-mobile [data-fh-desktop-hidden="1"] {
+  display: none !important;
+}
+
+/* Responsive Settings & Models page on mobile screens */
+html.fh-mobile dialog.settings {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html.fh-mobile dialog.settings .tabs {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  width: 100% !important;
+}
+
+html.fh-mobile dialog.settings .tabs nav {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 12px 52px 10px 12px !important;
+  border-right: 0 !important;
+  border-bottom: 1px solid var(--hair) !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  flex: none !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.fh-mobile dialog.settings .tabs nav .settings-caption,
+html.fh-mobile dialog.settings .tabs nav .settings-group {
+  display: none !important;
+}
+
+html.fh-mobile dialog.settings .tabs nav button {
+  white-space: nowrap !important;
+  padding: 6px 12px !important;
+  font-size: 13px !important;
+  min-height: 36px !important;
+  min-width: auto !important;
+}
+
+html.fh-mobile dialog.settings .settings-close {
+  top: 10px !important;
+  right: 10px !important;
+  z-index: 5 !important;
+}
+
+html.fh-mobile dialog.settings .settings-page {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  padding: 18px 14px 48px !important;
+  box-sizing: border-box !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.fh-mobile dialog.settings .page-head h2 {
+  font-size: 22px !important;
+}
+
+html.fh-mobile dialog.settings .pane {
+  margin-top: 20px !important;
+}
+
+html.fh-mobile dialog.settings .models-hero {
+  flex-wrap: wrap !important;
+  padding: 14px 16px !important;
+  margin-bottom: 20px !important;
+  gap: 12px !important;
+}
+
+html.fh-mobile dialog.settings :is(.card, .wb-field, .appearance-row) {
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  padding: 12px 14px !important;
+  min-height: 52px !important;
+  box-sizing: border-box !important;
+}
+
+html.fh-mobile dialog.settings .card.conn-sub,
+html.fh-mobile dialog.settings .card.conn-links {
+  padding-left: 16px !important;
+}
+
+html.fh-mobile dialog.settings .card.svc.editing .inline-key {
+  padding-left: 0 !important;
+  flex-wrap: wrap !important;
+}
+
+html.fh-mobile dialog.settings select,
+html.fh-mobile dialog.settings :is(input[type="text"], input[type="number"], input[type="password"], input[type="url"], input[type="search"]) {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+html.fh-mobile dialog.settings .service-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* Make hover-only action buttons always visible on touch devices */
+html.fh-mobile dialog.settings .card .reveal {
+  opacity: 1 !important;
+}
