@@ -54,8 +54,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           ANDROID_VERSION_NAME: ${{ github.ref_name }}
-          ANDROID_VERSION_CODE: ${{ 10 + github.run_number }}
-        run: gradle assembleRelease --no-daemon
+        run: |
+          export ANDROID_VERSION_CODE=$((10 + GITHUB_RUN_NUMBER))
+          gradle assembleRelease --no-daemon
 
       - name: Generate SHA-256 checksums
         run: |
