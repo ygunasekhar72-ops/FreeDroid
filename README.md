@@ -2,7 +2,7 @@
 
 **FreeDroid** is an open-source, Android-only, 100% on-device AI coding agent and mobile workbench built from [Microsoft FreeHand](https://github.com/microsoft/FreeHand), engineered with **Zero-Key-Exposure** isolation so prompt-injected `bash` commands cannot read or exfiltrate your API keys.
 
-> **Notice:** FreeDroid is an unofficial, independent Android port based on Microsoft FreeHand (MIT License). It is not affiliated with, sponsored by, or endorsed by Microsoft Corporation.
+> **Notice:** FreeDroid is an independent Android project built on the open-source Microsoft FreeHand engine (MIT License) and is not affiliated with Microsoft Corporation.
 
 ## Support This Project
 
