@@ -168,3 +168,39 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## 6. Microsoft FreeHand
+
+- **Used in:** Core agent harness, web workbench, and runtime (`src/freehand/`)
+- **Source:** https://github.com/microsoft/FreeHand
+- **Copyright:** Copyright (c) Microsoft Corporation
+- **License:** MIT License (full text reproduced in `LICENSE`)
+- **Trademark Notice:** FreeDroid is an independent, unofficial Android port based on Microsoft FreeHand and is not affiliated with or endorsed by Microsoft Corporation.
+
+---
+
+## 7. PRoot (Termux Android build)
+
+- **Used in:** Unprivileged on-device Linux userspace sandbox (`android/app/src/main/jniLibs/arm64-v8a/libproot.so` and loader), invoked strictly as a separate standalone executable process.
+- **Sources:**
+  - Upstream PRoot: https://github.com/proot-me/proot
+  - Termux Android PRoot: https://github.com/termux/proot
+- **License:** GNU General Public License v2.0 (GPL-2.0) — https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html
+
+---
+
+## 8. Alpine Linux Mini RootFS
+
+- **Used in:** On-device sandbox userspace (`android/app/src/main/assets/alpine-rootfs-aarch64.tgz`)
+- **Source:** https://alpinelinux.org/downloads/ (Alpine Linux 3.21.2 aarch64)
+- **License:** Individual packages are governed by their respective open-source licenses (primarily MIT, BSD, ISC, and GPL/LGPL, including BusyBox under GPL-2.0 — https://busybox.net/license.html).
+
+---
+
+## 9. Chaquopy
+
+- **Used in:** Embedded CPython 3.11 runtime and Android build plugin (`android/build.gradle.kts`, `android/app/build.gradle.kts`)
+- **Source:** https://github.com/chaquo/chaquopy
+- **License:** MIT License (https://github.com/chaquo/chaquopy/blob/master/LICENSE.txt)
