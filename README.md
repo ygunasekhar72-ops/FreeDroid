@@ -4,6 +4,12 @@
 
 > **Notice:** FreeDroid is an unofficial, independent Android port based on Microsoft FreeHand (MIT License). It is not affiliated with, sponsored by, or endorsed by Microsoft Corporation.
 
+## Support This Project
+
+FreeDroid was built out of a simple belief: you shouldn't need an expensive laptop or a cloud IDE to build and ship real software—your phone should be enough.
+
+**Give us a star only if you genuinely love this project.** We don't want empty numbers—we want real builders who believe in coding from anywhere. Every single star tells us this matters and motivates us to keep pushing FreeDroid further, faster, and smarter in future releases.
+
 ## Download
 
 Grab the latest signed `arm64-v8a` APK from [GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest).

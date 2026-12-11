@@ -1,54 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64" role="img" aria-label="Freehand">
-<title>Freehand</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64" role="img" aria-label="FreeDroid">
+<title>FreeDroid</title>
 <defs>
-<radialGradient id="b0" gradientUnits="userSpaceOnUse" cx="-88" cy="392" r="285">
-<stop offset="0" stop-color="#FFC42E" stop-opacity="1"/>
-<stop offset="1" stop-color="#FFC42E" stop-opacity="0"/>
+<clipPath id="rclip"><rect width="512" height="512" rx="115.2"/></clipPath>
+
+<radialGradient id="c0" gradientUnits="userSpaceOnUse" cx="-88" cy="392" r="285">
+<stop offset="0" stop-color="#FFC42E" stop-opacity="1"/><stop offset="1" stop-color="#FFC42E" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b1" gradientUnits="userSpaceOnUse" cx="256" cy="195" r="273">
-<stop offset="0" stop-color="#FF8A2A" stop-opacity="1"/>
-<stop offset="1" stop-color="#FF8A2A" stop-opacity="0"/>
+<radialGradient id="c1" gradientUnits="userSpaceOnUse" cx="256" cy="195" r="273">
+<stop offset="0" stop-color="#FF8A2A" stop-opacity="1"/><stop offset="1" stop-color="#FF8A2A" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b2" gradientUnits="userSpaceOnUse" cx="626" cy="307" r="273">
-<stop offset="0" stop-color="#22C3F3" stop-opacity="1"/>
-<stop offset="1" stop-color="#22C3F3" stop-opacity="0"/>
+<radialGradient id="c2" gradientUnits="userSpaceOnUse" cx="626" cy="307" r="273">
+<stop offset="0" stop-color="#22C3F3" stop-opacity="1"/><stop offset="1" stop-color="#22C3F3" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b3" gradientUnits="userSpaceOnUse" cx="209" cy="405" r="273">
-<stop offset="0" stop-color="#3A78FF" stop-opacity="1"/>
-<stop offset="1" stop-color="#3A78FF" stop-opacity="0"/>
+<radialGradient id="c3" gradientUnits="userSpaceOnUse" cx="209" cy="405" r="273">
+<stop offset="0" stop-color="#3A78FF" stop-opacity="1"/><stop offset="1" stop-color="#3A78FF" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b4" gradientUnits="userSpaceOnUse" cx="411" cy="-80" r="285">
-<stop offset="0" stop-color="#FF8A2A" stop-opacity="1"/>
-<stop offset="1" stop-color="#FF8A2A" stop-opacity="0"/>
+<radialGradient id="c4" gradientUnits="userSpaceOnUse" cx="411" cy="-80" r="285">
+<stop offset="0" stop-color="#FF8A2A" stop-opacity="1"/><stop offset="1" stop-color="#FF8A2A" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b5" gradientUnits="userSpaceOnUse" cx="299" cy="-176" r="322">
-<stop offset="0" stop-color="#FF4A4A" stop-opacity="1"/>
-<stop offset="1" stop-color="#FF4A4A" stop-opacity="0"/>
+<radialGradient id="c5" gradientUnits="userSpaceOnUse" cx="299" cy="-176" r="322">
+<stop offset="0" stop-color="#FF4A4A" stop-opacity="1"/><stop offset="1" stop-color="#FF4A4A" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b6" gradientUnits="userSpaceOnUse" cx="194" cy="20" r="285">
-<stop offset="0" stop-color="#FF4D8D" stop-opacity="1"/>
-<stop offset="1" stop-color="#FF4D8D" stop-opacity="0"/>
+<radialGradient id="c6" gradientUnits="userSpaceOnUse" cx="194" cy="20" r="285">
+<stop offset="0" stop-color="#FF4D8D" stop-opacity="1"/><stop offset="1" stop-color="#FF4D8D" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b7" gradientUnits="userSpaceOnUse" cx="129" cy="600" r="298">
-<stop offset="0" stop-color="#7A4DFF" stop-opacity="1"/>
-<stop offset="1" stop-color="#7A4DFF" stop-opacity="0"/>
+<radialGradient id="c7" gradientUnits="userSpaceOnUse" cx="129" cy="600" r="298">
+<stop offset="0" stop-color="#7A4DFF" stop-opacity="1"/><stop offset="1" stop-color="#7A4DFF" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="b8" gradientUnits="userSpaceOnUse" cx="-1" cy="680" r="322">
-<stop offset="0" stop-color="#3A78FF" stop-opacity="1"/>
-<stop offset="1" stop-color="#3A78FF" stop-opacity="0"/>
+<radialGradient id="c8" gradientUnits="userSpaceOnUse" cx="-1" cy="680" r="322">
+<stop offset="0" stop-color="#3A78FF" stop-opacity="1"/><stop offset="1" stop-color="#3A78FF" stop-opacity="0"/>
 </radialGradient>
+
 </defs>
-<rect width="512" height="512" rx="115.2" fill="#D43DD0"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b0)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b1)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b2)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b3)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b4)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b5)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b6)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b7)"/>
-<rect width="512" height="512" rx="115.2" fill="url(#b8)"/>
-<path fill="#FFFFFF" d="M144.48 320.96
+<g clip-path="url(#rclip)">
+
+<rect width="512" height="512" fill="#D43DD0"/>
+<rect width="512" height="512" fill="url(#c0)"/>
+<rect width="512" height="512" fill="url(#c1)"/>
+<rect width="512" height="512" fill="url(#c2)"/>
+<rect width="512" height="512" fill="url(#c3)"/>
+<rect width="512" height="512" fill="url(#c4)"/>
+<rect width="512" height="512" fill="url(#c5)"/>
+<rect width="512" height="512" fill="url(#c6)"/>
+<rect width="512" height="512" fill="url(#c7)"/>
+<rect width="512" height="512" fill="url(#c8)"/>
+
+<g transform="translate(-26, -12) scale(0.94)">
+  <path fill="#FFFFFF" d="M144.48 320.96
 Q138.94 322.57 133.89 319.79
 Q128.85 317.01 127.24 311.48
 Q125.63 305.94 128.41 300.89
@@ -114,4 +112,9 @@ Q179.18 403.84 181.07 399.86
 Q183.65 394.4 185.78 386.6
 Q188.27 377.54 191.14 361.36
 Z"/>
+</g>
+<rect x="292" y="302" width="116" height="116" rx="34" fill="#FFFFFF" fill-opacity="0.24" stroke="#FFFFFF" stroke-width="6" stroke-opacity="0.78"/>
+<path fill="none" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"
+  d="M 329 330 L 350 330 C 373 330 386 344 386 360 C 386 376 373 390 350 390 L 329 390 Z"/>
+</g>
 </svg>
