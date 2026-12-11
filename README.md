@@ -48,4 +48,6 @@ cd android
 
 ## License & Attribution
 
-MIT License. Built on [Microsoft FreeHand](https://github.com/microsoft/FreeHand) (MIT). See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (also bundled inside the APK under `assets/licenses/`).
+- **Original FreeDroid Android app, mobile security layer & branding:** `Copyright (c) 2026 Y Guna Sekhar` — licensed under [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/) (FreeDroid name & logo: All Rights Reserved). Commercial use, repackaging, or rebranding without written permission is prohibited. See [LICENSE-FREEDROID.md](LICENSE-FREEDROID.md).
+- **Upstream Microsoft FreeHand (`src/freehand/`):** Remains under the **MIT License** (`Copyright (c) Microsoft Corporation`). See [LICENSE](LICENSE).
+- **Third-Party Notices (PRoot GPL-2.0, Alpine Linux, Chaquopy, etc.):** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). All license notices are also bundled inside the APK under `assets/licenses/`.
