@@ -63,12 +63,12 @@
 
 ## Built 100% on Mobile with FreeDroid
 
-Real interactive 3D web apps planned, coded, tested, and deployed **entirely on an Android phone** inside FreeDroid—no laptop involved:
+Real interactive 3D web apps planned, coded, tested, and exported **entirely on an Android phone** inside FreeDroid (`v0.1.4`)—no laptop involved. Both are self-contained, single-file offline Three.js builds hosted permanently in this repository:
 
-| Live Project | What It Is |
-| :--- | :--- |
-| **[Fuji — A walk in Yamanashi](https://unbound-donkey-cg3c.here.now/)** | Interactive 3D exploration walk built, tested, and deployed directly from FreeDroid on Android. |
-| **[Paris · Rive Gauche (3D)](https://precise-loop-3v9ghpg.shipstatic.com/)** | Real-time 3D walk through the Left Bank & Luxembourg Gardens with mobile joystick controls, photography album, and offline HTML export. |
+| Live Demo | Offline HTML | What It Is |
+| :--- | :--- | :--- |
+| **[Fuji — A walk in Yamanashi](https://ygunasekhar72-ops.github.io/FreeDroid/fuji.html)** | [`docs/fuji.html`](docs/fuji.html) | Interactive 3D walk across 6 Yamanashi stops (Lake Kawaguchi to the crater rim) with a rowing boat, drivable kei van, wind/water/chime physics, 24-hour lighting, and photo mode. |
+| **[Paris · Rive Gauche (3D)](https://ygunasekhar72-ops.github.io/FreeDroid/rive-gauche.html)** | [`docs/rive-gauche.html`](docs/rive-gauche.html) | Real-time 3D walk through the Left Bank, Jardin du Luxembourg, and enterable Parisian interiors (café, bookshop, gallery) with mobile joystick controls and a 5-quest photography album. |
 
 ## Zero-Key-Exposure Security
 
