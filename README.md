@@ -1,37 +1,86 @@
-# FreeDroid
+<div align="center">
 
-**FreeDroid** is an open-source, Android-only, 100% on-device AI coding agent and mobile workbench built from [Microsoft FreeHand](https://github.com/microsoft/FreeHand), engineered with **Zero-Key-Exposure** isolation so prompt-injected `bash` commands cannot read or exfiltrate your API keys.
+<img src="docs/assets/banner.png" alt="FreeDroid — On-Device AI Coding Agent for Android" width="100%" />
 
-> **Notice:** FreeDroid is an independent Android project built on the open-source Microsoft FreeHand engine (MIT License) and is not affiliated with Microsoft Corporation.
+<br /><br />
 
-## Support This Project
+<p>
+  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">
+    <img src="https://img.shields.io/github/v/release/ygunasekhar72-ops/FreeDroid?style=for-the-badge&color=6333FF&label=Release" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-arm64--v8a-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android arm64-v8a" />
+  <img src="https://img.shields.io/badge/Runtime-Alpine%20Linux%20%2B%20Python%203.11-0EA5E9?style=for-the-badge&logo=linux&logoColor=white" alt="Alpine Linux + Python 3.11" />
+  <img src="https://img.shields.io/badge/APK%20Size-19.5%20MB-FF3377?style=for-the-badge" alt="19.5 MB APK" />
+  <img src="https://img.shields.io/badge/VirusTotal-0%2F52%20Clean-10B981?style=for-the-badge&logo=virustotal&logoColor=white" alt="VirusTotal 0/52 Clean" />
+  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/stargazers">
+    <img src="https://img.shields.io/github/stars/ygunasekhar72-ops/FreeDroid?style=for-the-badge&color=F59E0B" alt="GitHub Stars" />
+  </a>
+</p>
 
-FreeDroid was built out of a simple belief: you shouldn't need an expensive laptop or a cloud IDE to build and ship real software—your phone should be enough.
+<p>
+  <strong>A 100% on-device AI coding agent and Linux workbench for Android—no laptop, no root, and no cloud lock-in.</strong>
+</p>
 
-**Give us a star only if you genuinely love this project.** We don't want empty numbers—we want real builders who believe in coding from anywhere. Every single star tells us this matters and motivates us to keep pushing FreeDroid further, faster, and smarter in future releases.
+<p>
+  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest"><strong>Download APK</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#why-freedroid">Why FreeDroid</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#zero-key-exposure-security">Security Architecture</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#build--test">Build from Source</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#license--attribution">License</a>
+</p>
+
+</div>
+
+---
+
+> [!NOTE]
+> **FreeDroid** is an independent, Android-only mobile port built on the open-source [Microsoft FreeHand](https://github.com/microsoft/FreeHand) engine (MIT License). It is not affiliated with, sponsored by, or endorsed by Microsoft Corporation.
 
 ## Download
 
-Grab the latest signed `arm64-v8a` APK from [GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest).
+Grab the latest signed `arm64-v8a` APK directly from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**—single ~19.5 MB install, zero root required.
 
-## Features
+## Why FreeDroid
 
-- **Faithful FreeHand Workbench:** Minimalist harness, single `bash` tool with plain-English progress descriptions, self-editable conversation transcript (`transcript.json`), and live token/cost/time meter.
-- **Multi-Provider & Real-Time Steering:** OpenAI Responses API (including WebSocket `response.steer` mid-turn steering), Anthropic Messages, OpenAI-compatible gateways/local servers, GitHub Copilot, Vertex, and Azure/Bedrock.
-- **On-Device Linux Environment:** Bundled Python 3.11 runtime (Chaquopy) + unprivileged Alpine Linux PRoot sandbox so `git`, `sh`, package installs, and local dev servers run directly on your phone without root.
-- **Mobile-Polished UI:** Clean FreeHand interface adapted for touch screens, responsive Settings & Models configuration, native Android Back handling, hardware-accelerated WebView, external browser handoff for OAuth & local dev previews, and a Foreground Service for long-running turns.
+| Capability | What Runs On Your Phone |
+| :--- | :--- |
+| **On-Device Linux & Python** | Bundled **Python 3.11** (Chaquopy) + unprivileged **Alpine Linux PRoot** sandbox so `bash`, `git`, package installs, and local dev servers run natively on Android. |
+| **Zero-Key-Exposure Vault** | API keys and OAuth tokens are encrypted at rest with **AES-256-GCM** in Android Keystore—never written as plaintext `auth.json` and completely unreachable from `bash`. |
+| **Any AI Provider** | Bring your own model: **OpenAI Responses API** (with live WebSocket `response.steer`), **Anthropic Claude**, **Google Gemini / Vertex**, **GitHub Copilot**, **Azure / Bedrock**, or local OpenAI-compatible gateways. |
+| **Mobile-Polished Workbench** | Faithful FreeHand agent harness with plain-English `bash` progress, editable `transcript.json`, live token/cost/time meter, touch-tuned UI, and a Foreground Service for long-running tasks. |
 
-## Zero-Key-Exposure Security Architecture
+## Zero-Key-Exposure Security
 
-Unlike desktop workflows where `bash` runs as the same user that owns plaintext API keys, FreeDroid splits credentials from shell execution on-device:
+Unlike desktop agents where `bash` runs under the same user that owns plaintext API keys, FreeDroid physically separates credentials from shell execution on-device:
 
-1. **Android Keystore Vault (`KeystoreVault.kt` + `mobile_vault.py`):** API keys and OAuth tokens are encrypted at rest with AES-256-GCM in Android Keystore. Plaintext `auth.json` is never written to disk, and Android cloud backup is disabled.
-2. **Isolated `bash` & PTY Sandbox (`ProotSandboxManager.kt` + `mobile_sandbox.py`):** Every `bash` command, hook, MCP stdio server, and PTY runs with a scrubbed environment (`*KEY*`, `*SECRET*`, `*TOKEN*`, `FREEHAND_MOBILE_VAULT_*` stripped) inside an isolated Alpine PRoot rootfs.
-3. **Hard Path Guards & Output Secret Redaction:** Sensitive app-private paths (`/data/data/`, `auth.json`, `/proc/*/environ`) are blocked, and any known key pattern printed by a command is automatically redacted to `[REDACTED_SECRET]` before entering the model context or session journal.
+```mermaid
+flowchart LR
+    UI["Mobile UI & Agent Harness"] --> Vault["Android Keystore Vault<br/>(AES-256-GCM · No Plaintext auth.json)"]
+    UI --> Sandbox["Alpine Linux PRoot Sandbox<br/>(Scrubbed Env · No API Keys)"]
+    Sandbox --> Guard["Path Guards & Secret Redactor<br/>([REDACTED_SECRET])"]
+    Guard --> UI
+```
 
-See [SECURITY.md](SECURITY.md) for the full threat model.
+1. **Hardware-Backed Vault (`KeystoreVault.kt` + `mobile_vault.py`):** Keys stay encrypted inside Android Keystore with Android cloud backup disabled.
+2. **Scrubbed Execution Environment (`ProotSandboxManager.kt` + `mobile_sandbox.py`):** Every `bash` command, hook, MCP stdio server, and PTY strips `*KEY*`, `*SECRET*`, `*TOKEN*`, and `FREEHAND_MOBILE_VAULT_*` before launch.
+3. **Hard Path Guards & Output Redaction:** App-private paths (`/data/data/`, `auth.json`, `/proc/*/environ`) are blocked, and any known secret pattern printed by a command is scrubbed to `[REDACTED_SECRET]` before reaching the model context or session log.
 
-## Running Tests & Building
+Read the full threat model in **[SECURITY.md](SECURITY.md)**.
+
+## Support This Project
+
+FreeDroid was built out of a simple belief: **you shouldn't need an expensive laptop or a cloud IDE to build and ship real software—your phone should be enough.**
+
+**Give us a star only if you genuinely love this project.** We don't want empty numbers—we want real builders who believe in coding from anywhere. Every single star tells us this matters and motivates us to keep pushing FreeDroid further, faster, and smarter in future releases.
+
+## Build & Test
+
+<details>
+<summary><strong>Click to expand test & Android release build commands</strong></summary>
 
 ### 1. Run Python Security, Launch-Readiness & Stress Tests
 ```bash
@@ -39,15 +88,17 @@ PYTHONPATH=src:tests python3 -m pytest -v tests/test_mobile_security.py tests/te
 PYTHONPATH=src:tests python3 tests/stress_test.py
 ```
 
-### 2. Build Android APK
-Open `android/` in Android Studio (JDK 17, Android SDK 35, Python 3.11) or build via Gradle:
+### 2. Build Signed Android APK
+Open `android/` in Android Studio (JDK 17, Android SDK 35, Python 3.11) or run via Gradle:
 ```bash
 cd android
 ./gradlew assembleRelease
 ```
 
+</details>
+
 ## License & Attribution
 
-- **Original FreeDroid Android app, mobile security layer & branding:** `Copyright (c) 2026 Y Guna Sekhar` — licensed under [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/) (FreeDroid name & logo: All Rights Reserved). Commercial use, repackaging, or rebranding without written permission is prohibited. See [LICENSE-FREEDROID.md](LICENSE-FREEDROID.md).
+- **FreeDroid Android App, Mobile Security Layer & Branding:** `Copyright (c) 2026 Y Guna Sekhar` — licensed under **[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)** (FreeDroid name & logo: All Rights Reserved). Commercial use, repackaging, or rebranding without written permission is prohibited. See [LICENSE-FREEDROID.md](LICENSE-FREEDROID.md).
 - **Upstream Microsoft FreeHand (`src/freehand/`):** Remains under the **MIT License** (`Copyright (c) Microsoft Corporation`). See [LICENSE](LICENSE).
 - **Third-Party Notices (PRoot GPL-2.0, Alpine Linux, Chaquopy, etc.):** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). All license notices are also bundled inside the APK under `assets/licenses/`.
