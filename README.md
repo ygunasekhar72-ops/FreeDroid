@@ -48,6 +48,34 @@
 
 ---
 
+<h3 align="center" id="built-100-on-mobile-with-freedroid">Built 100% on Android with FreeDroid</h3>
+<p align="center">Real 3D WebGL worlds planned, coded, tested, and exported entirely on a phone—no laptop involved. Click either preview to launch live:</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://ygunasekhar72-ops.github.io/FreeDroid/fuji.html">
+        <img src="docs/assets/fuji-preview.jpg" alt="Fuji — A walk in Yamanashi (3D WebGL built on Android in FreeDroid)" width="100%" />
+      </a>
+      <br />
+      <strong><a href="https://ygunasekhar72-ops.github.io/FreeDroid/fuji.html">▶ Launch Fuji — A walk in Yamanashi</a></strong>
+      <br />
+      <sub>6 Yamanashi stops, rowing boat, drivable van, wind &amp; chime physics · <a href="docs/fuji.html">Offline HTML</a></sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://ygunasekhar72-ops.github.io/FreeDroid/rive-gauche.html">
+        <img src="docs/assets/rive-gauche-preview.jpg" alt="Paris · Rive Gauche (3D WebGL built on Android in FreeDroid)" width="100%" />
+      </a>
+      <br />
+      <strong><a href="https://ygunasekhar72-ops.github.io/FreeDroid/rive-gauche.html">▶ Launch Paris · Rive Gauche (3D)</a></strong>
+      <br />
+      <sub>Left Bank, Luxembourg Gardens, 4 enterable interiors &amp; photo quests · <a href="docs/rive-gauche.html">Offline HTML</a></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 > [!NOTE]
 > **FreeDroid** is an independent, Android-only mobile port built on the open-source [Microsoft FreeHand](https://github.com/microsoft/FreeHand) engine (MIT License). It is not affiliated with, sponsored by, or endorsed by Microsoft Corporation.
 
@@ -61,14 +89,6 @@
 | **Mobile-Polished Workbench** | Faithful FreeHand agent harness with plain-English `bash` progress, editable `transcript.json`, live token/cost/time meter, and a Termux-style Terminal Extra-Keys bar (`ESC`, `TAB`, sticky `CTRL`, arrows, pipes, `PASTE`). |
 | **True Background Execution** | Start a coding task and switch freely to Instagram, Netflix, or any other app—the Foreground Service + smart `WakeLock` keeps your agent running uninterrupted and sends a tap-to-open notification the moment it finishes. |
 
-## Built 100% on Mobile with FreeDroid
-
-Real interactive 3D web apps planned, coded, tested, and exported **entirely on an Android phone** inside FreeDroid (`v0.1.4`)—no laptop involved. Both are self-contained, single-file offline Three.js builds hosted permanently in this repository:
-
-| Live Demo | Offline HTML | What It Is |
-| :--- | :--- | :--- |
-| **[Fuji — A walk in Yamanashi](https://ygunasekhar72-ops.github.io/FreeDroid/fuji.html)** | [`docs/fuji.html`](docs/fuji.html) | Interactive 3D walk across 6 Yamanashi stops (Lake Kawaguchi to the crater rim) with a rowing boat, drivable kei van, wind/water/chime physics, 24-hour lighting, and photo mode. |
-| **[Paris · Rive Gauche (3D)](https://ygunasekhar72-ops.github.io/FreeDroid/rive-gauche.html)** | [`docs/rive-gauche.html`](docs/rive-gauche.html) | Real-time 3D walk through the Left Bank, Jardin du Luxembourg, and enterable Parisian interiors (café, bookshop, gallery) with mobile joystick controls and a 5-quest photography album. |
 
 ## Zero-Key-Exposure Security
 
