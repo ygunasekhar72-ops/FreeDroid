@@ -338,13 +338,13 @@
           steps.append(button(tr("Install Codex CLI…", "安装 Codex CLI…"), async () => {
             // the button only asks; what will run is spelled out, and nothing runs until the person agrees
             const yes = await confirmDialog(tr("Install the Codex CLI?", "安装 Codex CLI？"),
-              tr(`Freehand will run “${item.install}” on this computer. That downloads OpenAI's Codex command-line `
+              tr(`FreeDroid will run “${item.install}” on this computer. That downloads OpenAI's Codex command-line `
                 + "program from the npm registry and installs it for your user account, next to your other global "
-                + "npm programs. Nothing else is changed, and Freehand does not read Codex's sign-in. Afterwards, "
+                + "npm programs. Nothing else is changed, and FreeDroid does not read Codex's sign-in. Afterwards, "
                 + `run “${item.login}” in a terminal to sign in. You can remove it later with `
                 + "“npm uninstall -g @openai/codex”.",
-              `Freehand 将在这台电脑上运行“${item.install}”：从 npm 仓库下载 OpenAI 的 Codex 命令行程序，并安装到`
-                + "你的用户账号下（与其他全局 npm 程序放在一起）。不会改动其他内容，Freehand 也不会读取 Codex 的登录"
+              `FreeDroid 将在此设备上运行“${item.install}”：从 npm 仓库下载 OpenAI 的 Codex 命令行程序，并安装到`
+                + "你的用户账号下（与其他全局 npm 程序放在一起）。不会改动其他内容，FreeDroid 也不会读取 Codex 的登录"
                 + `信息。安装后请在终端运行“${item.login}”登录。之后可用“npm uninstall -g @openai/codex”卸载。`),
               tr("Install", "安装"));
             if (!yes) return;
@@ -820,7 +820,7 @@
         const u = new URL(/^[a-z]+:\/\//i.test(typed) ? typed : `http://${typed}`);
         if (!["http:", "https:"].includes(u.protocol) || !["127.0.0.1", "localhost"].includes(u.hostname)
           || !u.port || u.username || u.password || u.port === location.port) throw new Error("Use a different local "
-            + "development port, not Freehand's own service. Example: http://localhost:3000");
+            + "development port, not FreeDroid's own service. Example: http://localhost:3000");
         address.value = typed;
         // Cookies are host-scoped, not port-scoped. Never disclose this app's cookie to a development server.
         u.hostname = location.hostname === "localhost" ? "127.0.0.1" : "localhost";
@@ -1692,16 +1692,20 @@
           modelsView.advanced = p.id; panels.models(body, sid, options);
         }, "quiet-btn");
         more.append(advanced);
-        if (!isDefault) {
-          more.append(button(tr("Delete connection", "删除连接"), async () => {
-            if (!await danger(tr("Delete connection?", "删除连接？"), tr(
-              "Only this saved connection is removed. Existing conversations and saved keys are kept.",
-              "仅删除此连接配置；已有会话和已保存的密钥会保留。"), tr("Delete connection", "删除连接"))) return;
-            await post("connection", { operation: "delete", id: p.id, confirm: true });
-            data = await request("connections");
-            if (active(body)) draw();
-          }, "quiet-btn danger"));
-        }
+        more.append(button(tr("Delete connection", "删除连接"), async () => {
+          if (!await danger(tr("Delete connection?", "删除连接？"), tr(
+            "Only this saved connection is removed. Existing conversations and saved keys are kept.",
+            "仅删除此连接配置；已有会话和已保存的密钥会保留。"), tr("Delete connection", "删除连接"))) return;
+          await post("connection", { operation: "delete", id: p.id, confirm: true });
+          await loadOverview();
+          data = await request("connections");
+          const nextActive = data.items.find((item) => item.id === data.active) || null;
+          await syncChatModels(nextActive ? modelOf(nextActive) || null : null);
+          modelsView.open = null;
+          if (!data.items.length) modelsView.adding = null;
+          if (active(body)) draw();
+          toast(tr("Connection deleted", "连接已删除"));
+        }, "quiet-btn danger"));
         rows.push(more);
         return rows;
       };
@@ -1856,9 +1860,13 @@
             () => ready ? create() : signIn(create, "copilot"), "ink")));
         } else if (preset.id === "chatgpt") {
           const ready = data.items.some((p) => serviceOf(p)?.id === "chatgpt" && p.credential?.ready);
-          nodes.push(actions(tr("Opens ChatGPT in your browser to sign in.", "将在浏览器中打开 ChatGPT 登录。"),
-            button(ready ? tr("Add", "添加") : tr("Sign in with ChatGPT", "使用 ChatGPT 登录"),
-              () => ready ? create() : signIn(create), "ink")));
+          const controls = [button(tr("Sign in with ChatGPT", "使用 ChatGPT 登录"), () => signIn(create), "ink")];
+          if (ready) controls.unshift(button(tr("Add with current sign-in", "使用当前登录添加"), create));
+          nodes.push(actions(ready
+            ? tr("Already signed in with ChatGPT, or sign in again in your browser.",
+              "已登录 ChatGPT，或在浏览器中重新登录。")
+            : tr("Opens ChatGPT in your browser to sign in.", "将在浏览器中打开 ChatGPT 登录。"),
+            ...controls));
         } else nodes.push(actions("", button(tr("Add connection", "添加连接"), create, "ink")));
         return nodes;
       };
@@ -1868,10 +1876,10 @@
         if (signin?.consent) {
           // Copilot's runtime runs with its keychain off: the person agrees to a credential file before any device
           // code is issued, instead of authorizing on GitHub and being refused afterwards.
-          const ask = el("div", "card signin-consent", tr("Freehand runs the official Copilot runtime with its "
+          const ask = el("div", "card signin-consent", tr("FreeDroid runs the official Copilot runtime with its "
             + "system keychain turned off, so your GitHub sign-in is kept in a file under "
             + `${signin.consent} instead of the keychain.`,
-            "Freehand 运行官方 Copilot 运行时时关闭了系统钥匙串，因此你的 GitHub 登录信息会保存在 "
+            "FreeDroid 运行官方 Copilot 运行时时关闭了系统钥匙串，因此你的 GitHub 登录信息会保存在 "
             + `${signin.consent} 下的文件中，而不是钥匙串里。`));
           ask.setAttribute("role", "group");
           ask.append(actions("", button(tr("Cancel", "取消"), () => ask.remove()),
@@ -1949,8 +1957,12 @@
     async connections(body, sid, options = {}) {
       let data = await request("connections");
       if (!active(body)) return;
+      const blankProfile = () => {
+        const preset = data.presets[0];
+        return { name: "", config: { ...(preset?.config || {}) }, preset: preset?.id };
+      };
       let selected = data.items.find((p) => p.id === options.connectionId)
-        || data.items.find((p) => p.id === data.active);
+        || data.items.find((p) => p.id === data.active) || data.items[0] || blankProfile();
       let dirty = false;
       const discard = async () => !dirty || await confirmDialog(tr("Discard unsaved changes?", "放弃未保存的修改？"),
         tr("The saved connection will not change.", "不会修改已保存的连接。"), tr("Discard changes", "放弃修改"));
@@ -1960,7 +1972,7 @@
         else {
           data = await request("connections");
           if (active(body)) await redraw(data.items.find((p) => p.id === id)
-            || data.items.find((p) => p.id === data.active));
+            || data.items.find((p) => p.id === data.active) || data.items[0] || blankProfile());
         }
       };
       // what a row says under its name: the model, then whether it can be used yet
@@ -2051,13 +2063,14 @@
           : tr("New connection", "新连接");
         body.replaceChildren(heading(tr("Connections", "连接"), add), list, heading(title), editor);
         const footer = [];
-        if (profile.id && profile.id !== data.active) footer.push(button(tr("Delete connection", "删除连接"),
+        if (profile.id) footer.push(button(tr("Delete connection", "删除连接"),
           async () => {
             if (!await danger(tr("Delete connection?", "删除连接？"), tr(
               "Only this saved connection is removed. Existing conversations and saved keys are kept.",
               "仅删除此连接配置；已有会话和已保存的密钥会保留。"), tr("Delete connection", "删除连接"))) return;
             await post("connection", { operation: "delete", id: profile.id, confirm: true });
-            await reload(data.active);
+            await loadOverview();
+            await reload(null);
           }, "danger quiet-btn delete"));
         footer.push(button(profile.id ? tr("Cancel changes", "取消修改") : tr("Cancel", "取消"), async () => {
           if (await discard()) await redraw(data.items.find((p) => p.id === (profile.id || data.active)));
@@ -2168,7 +2181,7 @@
       provider.addEventListener("change", showTiers);
       showTiers();
       const connection = [
-        card(tr("Protocol", "协议"), tr("How Freehand talks to the service", "Freehand 与服务通信的方式"), provider),
+        card(tr("Protocol", "协议"), tr("How FreeDroid talks to the service", "FreeDroid 与服务通信的方式"), provider),
         entry("api_base", tr("Endpoint", "接口地址"), tr("Empty: the service's own. OpenAI APIs usually include /v1.",
           "留空使用服务默认地址。OpenAI 兼容接口通常需要包含 /v1。"), "https://…"),
         card(tr("Authentication", "认证方式"), tr("Automatic prefers ChatGPT on OpenAI's own endpoint. "
@@ -2578,7 +2591,7 @@
         card(tr("Font", "字体"), tr("Of conversations and the message box", "用于对话与输入框"), font),
         card(tr("Font size", "字号"), "", fontSize),
         el("h3", "", tr("Language", "语言")),
-        card(tr("Language", "语言"), tr("Of Freehand's own words; the model answers in yours", "界面语言；模型会用你的语言回答"),
+        card(tr("Language", "语言"), tr("Of FreeDroid's own words; the model answers in yours", "界面语言；模型会用你的语言回答"),
           language));
     },
     async shortcuts(body) {

@@ -1,7 +1,8 @@
-// Freehand-Mobile touch UI enhancements:
+// FreeDroid touch UI enhancements:
 // 1. Off-canvas sidebar enforcement & smart Android Back handling (closes overlays, then minimizes)
+// 2. Termux-style Extra-Keys Touch Bar inside #termdock (ESC, TAB, sticky CTRL, arrows, symbols, PASTE)
 // 3. Android Gboard/IME-safe hidden input bridge for integrated PTY terminal
-// 5. Hides desktop-only menu actions (Open in editor, Open working folder, Finder/Explorer)
+// 4. Hides desktop-only menu actions (Open in editor, Open working folder, Finder/Explorer)
 (function () {
   "use strict";
 
@@ -30,10 +31,181 @@
     }
   }
 
-  function triggerKey(key, opts) {
-    const target = document.activeElement || document.body;
-    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...(opts || {}) }));
+  function getTerminalInput() {
+    return document.querySelector("#termdock .term-input");
+  }
+
+  function sendTerminalKey(key, opts) {
+    const target = getTerminalInput() || document.querySelector(".terminal-screen, [data-terminal-screen]");
+    if (!target) return;
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...(opts || {}),
+      })
+    );
     haptic("light");
+  }
+
+  function sendTerminalText(text) {
+    if (!text) return;
+    const termInput = getTerminalInput();
+    if (termInput) {
+      termInput.value = text;
+      termInput.dispatchEvent(new Event("input", { bubbles: true }));
+      haptic("light");
+      return;
+    }
+    const term = document.querySelector(".terminal-screen, [data-terminal-screen]");
+    if (term) {
+      term.dispatchEvent(
+        new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: (() => {
+            const dt = new DataTransfer();
+            dt.setData("text/plain", text);
+            return dt;
+          })(),
+        })
+      );
+      haptic("light");
+    }
+  }
+
+  // ---- Termux-Style Extra-Keys Touch Bar for Integrated Terminal ----
+  let ctrlSticky = false;
+  let ctrlButtonRef = null;
+
+  function setCtrlSticky(next) {
+    ctrlSticky = Boolean(next);
+    if (ctrlButtonRef) {
+      ctrlButtonRef.classList.toggle("is-active", ctrlSticky);
+      ctrlButtonRef.setAttribute("aria-pressed", ctrlSticky ? "true" : "false");
+    }
+  }
+
+  function bindStickyCtrlInterceptor(termInput) {
+    if (!termInput || termInput.dataset.fhCtrlBound === "1") return;
+    termInput.dataset.fhCtrlBound = "1";
+    termInput.addEventListener(
+      "input",
+      (e) => {
+        if (!ctrlSticky) return;
+        const val = termInput.value;
+        if (!val) return;
+        const ch = val.slice(-1);
+        termInput.value = "";
+        e.stopImmediatePropagation();
+        setCtrlSticky(false);
+        sendTerminalKey(ch.toLowerCase(), { ctrlKey: true });
+      },
+      true
+    );
+  }
+
+  function installTerminalExtraKeys() {
+    const mount = () => {
+      const dock = document.getElementById("termdock");
+      if (!dock) return false;
+      const termInput = getTerminalInput();
+      if (termInput) bindStickyCtrlInterceptor(termInput);
+      if (document.getElementById("fh-term-extrakeys")) return true;
+
+      const bar = document.createElement("div");
+      bar.id = "fh-term-extrakeys";
+      bar.setAttribute("role", "toolbar");
+      bar.setAttribute("aria-label", "Terminal extra keys");
+
+      const KEYS = [
+        { label: "ESC", key: "Escape" },
+        { label: "TAB", key: "Tab" },
+        { label: "CTRL", toggleCtrl: true },
+        { label: "↑", key: "ArrowUp" },
+        { label: "↓", key: "ArrowDown" },
+        { label: "←", key: "ArrowLeft" },
+        { label: "→", key: "ArrowRight" },
+        { label: "/", text: "/" },
+        { label: "~", text: "~" },
+        { label: "-", text: "-" },
+        { label: "|", text: "|" },
+        { label: "&&", text: " && " },
+        { label: "PASTE", paste: true },
+      ];
+
+      for (const item of KEYS) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fh-ek-btn" + (item.toggleCtrl ? " fh-ek-mod" : "");
+        btn.textContent = item.label;
+        btn.setAttribute("tabindex", "-1");
+        if (item.toggleCtrl) {
+          btn.setAttribute("aria-pressed", "false");
+          ctrlButtonRef = btn;
+        }
+
+        // Prevent soft keyboard from closing or losing focus on tap
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+        });
+
+        btn.addEventListener("click", async (e) => {
+          e.preventDefault();
+          const ti = getTerminalInput();
+          if (ti) {
+            bindStickyCtrlInterceptor(ti);
+            ti.focus();
+          }
+
+          if (item.toggleCtrl) {
+            setCtrlSticky(!ctrlSticky);
+            haptic("light");
+            return;
+          }
+
+          if (item.paste) {
+            try {
+              if (navigator.clipboard && navigator.clipboard.readText) {
+                const clip = await navigator.clipboard.readText();
+                if (clip) sendTerminalText(clip);
+              }
+            } catch {}
+            return;
+          }
+
+          if (item.key) {
+            const useCtrl = ctrlSticky;
+            if (useCtrl) setCtrlSticky(false);
+            sendTerminalKey(item.key, useCtrl ? { ctrlKey: true } : undefined);
+            return;
+          }
+
+          if (item.text) {
+            if (ctrlSticky && item.text.length === 1) {
+              setCtrlSticky(false);
+              sendTerminalKey(item.text, { ctrlKey: true });
+            } else {
+              sendTerminalText(item.text);
+            }
+          }
+        });
+
+        bar.appendChild(btn);
+      }
+
+      const statusNode = dock.querySelector(".term-status");
+      if (statusNode) dock.insertBefore(bar, statusNode);
+      else dock.appendChild(bar);
+      return true;
+    };
+
+    if (mount()) return;
+    const obs = new MutationObserver(() => {
+      if (mount()) obs.disconnect();
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
   }
 
   // ---- Android Soft Keyboard (Gboard/IME) PTY Bridge ----
@@ -60,7 +232,7 @@
     ime.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === "Backspace" || e.key === "Tab" || e.key === "Escape") {
         e.preventDefault();
-        forwardToTerminalKey(e.key);
+        sendTerminalKey(e.key);
       }
     });
 
@@ -68,37 +240,17 @@
       const text = ime.value;
       if (!text) return;
       ime.value = "";
-      const termInput = document.querySelector("#termdock .term-input");
-      if (termInput) {
-        termInput.value = text;
-        termInput.dispatchEvent(new Event("input", { bubbles: true }));
+      if (ctrlSticky && text.length === 1) {
+        setCtrlSticky(false);
+        sendTerminalKey(text.toLowerCase(), { ctrlKey: true });
         return;
       }
-      const term = document.querySelector(".terminal-screen, [data-terminal-screen]");
-      if (term) {
-        term.dispatchEvent(new ClipboardEvent("paste", {
-          bubbles: true,
-          cancelable: true,
-          clipboardData: (() => {
-            const dt = new DataTransfer();
-            dt.setData("text/plain", text);
-            return dt;
-          })(),
-        }));
-      }
-    }
-
-    function forwardToTerminalKey(key) {
-      const target = document.querySelector("#termdock .term-input") ||
-        document.querySelector(".terminal-screen, [data-terminal-screen]");
-      if (target) {
-        target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-      }
+      sendTerminalText(text);
     }
 
     document.addEventListener("click", (e) => {
       if (e.target && e.target.closest && e.target.closest(".terminal-screen, [data-terminal-screen]")) {
-        const termInput = document.querySelector("#termdock .term-input");
+        const termInput = getTerminalInput();
         (termInput || ime).focus();
       }
     });
@@ -158,7 +310,7 @@
   // Returns "handled" if an overlay/drawer/sidebar/terminal was closed,
   // or "exit" when on the main chat screen so Android minimizes the app cleanly.
   window.__freehandMobileBack = function () {
-    const openDialog = document.querySelector("dialog[open], .modal.open, .popover:not([hidden]), .menu.open");
+    const openDialog = document.querySelector("body > .pop, .pop, dialog[open], .modal.open, .popover:not([hidden]), .menu.open");
     if (openDialog) {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       return "handled";
@@ -197,7 +349,10 @@
       }
       const drawer = document.getElementById("drawer");
       if (drawer && !drawer.hidden) {
-        }
+        const closeBtn = document.getElementById("drawer-close");
+        if (closeBtn) closeBtn.click();
+        else drawer.hidden = true;
+      }
     });
   }
 
@@ -224,6 +379,7 @@
       const app = document.getElementById("app");
       if (app) app.classList.remove("nav");
       installTerminalImeBridge();
+      installTerminalExtraKeys();
       installBackHandler();
       installDesktopActionPruner();
       installThemeSync();

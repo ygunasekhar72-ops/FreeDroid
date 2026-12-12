@@ -24,7 +24,7 @@ jobs:
       - name: Run security, feature, launch-readiness, and stress tests
         run: |
           pip install pytest
-          PYTHONPATH=src:tests python -m pytest -v tests/test_mobile_security.py tests/test_all_features.py tests/test_launch_readiness.py
+          PYTHONPATH=src:tests python -m pytest -v tests/test_mobile_security.py tests/test_all_features.py tests/test_launch_readiness.py tests/test_connections_mobile.py
           PYTHONPATH=src:tests python tests/stress_test.py
 
       - name: Set up JDK 17

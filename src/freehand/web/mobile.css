@@ -149,8 +149,8 @@ html.fh-mobile #termdock {
   pointer-events: none;
 }
 
-/* Touch-friendly minimum target size */
-html.fh-mobile button,
+/* Touch-friendly minimum target size (preserve official pill switches) */
+html.fh-mobile button:not(.switch):not([role="switch"]),
 html.fh-mobile .icon,
 html.fh-mobile .chip {
   min-height: 40px;
@@ -387,6 +387,15 @@ html.fh-mobile dialog.settings :is(.card, .wb-field, .appearance-row) {
   box-sizing: border-box !important;
 }
 
+/* Keep official single-row horizontal layout for connection rows and switch cards on mobile */
+html.fh-mobile dialog.settings .card.svc.model-conn,
+html.fh-mobile dialog.settings .card:has(> .switch) {
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
 html.fh-mobile dialog.settings .card.conn-sub,
 html.fh-mobile dialog.settings .card.conn-links {
   padding-left: 16px !important;
@@ -412,4 +421,78 @@ html.fh-mobile dialog.settings .service-grid {
 /* Make hover-only action buttons always visible on touch devices */
 html.fh-mobile dialog.settings .card .reveal {
   opacity: 1 !important;
+}
+
+/* ---- Termux-Style Terminal Extra-Keys Touch Bar ---- */
+#fh-term-extrakeys {
+  display: none;
+}
+
+html.fh-mobile #termdock:not([hidden]) #fh-term-extrakeys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.22));
+  background: var(--bg-soft, var(--bg, #11131a));
+  flex-shrink: 0;
+}
+
+html.fh-mobile #termdock:not([hidden]) #fh-term-extrakeys::-webkit-scrollbar {
+  display: none;
+}
+
+html.fh-mobile #fh-term-extrakeys .fh-ek-btn {
+  flex: 0 0 auto;
+  min-width: 40px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.28));
+  background: var(--panel, rgba(255, 255, 255, 0.06));
+  color: var(--ink, inherit);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  touch-action: manipulation;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+html.fh-mobile #fh-term-extrakeys .fh-ek-btn:active {
+  transform: scale(0.94);
+  background: var(--hover, rgba(128, 128, 128, 0.22));
+}
+
+html.fh-mobile #fh-term-extrakeys .fh-ek-btn.is-active {
+  background: #6333ff;
+  border-color: #7c52ff;
+  color: #ffffff;
+}
+
+/* ---- Keep official popovers (.pop), timeline previews, and toasts above mobile sidebar (#side: 950) ---- */
+html.fh-mobile .pop,
+html.fh-mobile body > .pop {
+  z-index: 1200 !important;
+}
+
+html.fh-mobile .pop button {
+  min-height: 42px;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+html.fh-mobile .timeline-preview {
+  z-index: 1210 !important;
+}
+
+html.fh-mobile #toasts {
+  z-index: 1300 !important;
 }

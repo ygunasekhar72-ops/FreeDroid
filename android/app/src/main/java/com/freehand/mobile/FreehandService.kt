@@ -33,7 +33,7 @@ class FreehandService : Service() {
 
     @Volatile var webUrl: String? = null
         private set
-    @Volatile var currentStatus: String = "Preparing Freehand Mobile…"
+    @Volatile var currentStatus: String = "Preparing FreeDroid…"
         private set
 
     override fun onCreate() {
@@ -94,7 +94,7 @@ class FreehandService : Service() {
                     Python.start(AndroidPlatform(applicationContext))
                 }
 
-                reportStatus("Booting Freehand Mobile server…")
+                reportStatus("Booting FreeDroid server…")
                 val py = Python.getInstance()
                 val entry = py.getModule("freehand.mobile_entry")
                 val ready = sandbox.isProotReady()
@@ -116,7 +116,7 @@ class FreehandService : Service() {
                 ).toString()
 
                 webUrl = url
-                reportStatus("Freehand Mobile running locally")
+                reportStatus("FreeDroid running locally")
                 sendBroadcast(
                     Intent(ACTION_ENGINE_READY)
                         .setPackage(packageName)
@@ -141,7 +141,7 @@ class FreehandService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Freehand Mobile Engine",
+            "FreeDroid Engine",
             NotificationManager.IMPORTANCE_LOW
         )
         nm.createNotificationChannel(channel)
@@ -155,7 +155,7 @@ class FreehandService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Freehand Mobile")
+            .setContentTitle("FreeDroid")
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_stat_freehand)
             .setOngoing(true)

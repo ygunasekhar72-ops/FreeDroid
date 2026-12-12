@@ -44,6 +44,7 @@ def identity(config: dict) -> tuple:
 
 def materialize(settings: dict) -> dict:
     """Migration happens only on an explicit write; merely opening Settings changes no files."""
+    had_connections = "connections" in settings
     data = deepcopy(settings)
     profiles = data.setdefault("connections", {})
     require(isinstance(profiles, dict) and len(profiles) <= 100, "Invalid connection profiles.")
@@ -51,11 +52,16 @@ def materialize(settings: dict) -> dict:
                 and isinstance(p.get("config"), dict) for cid, p in profiles.items()),
             "Each saved connection needs an ID, a name and a configuration object.")
     cid = data.get("active_connection")
+    if had_connections and not profiles and cid is None:
+        return data
     if not cid or cid not in profiles:
-        require(len(profiles) < 100, "Choose an active connection in config.json before adding another.")
-        cid = "current" if "current" not in profiles else uuid.uuid4().hex[:12]
-        profiles[cid] = {"name": label(config_of(data)), "config": config_of(data)}
-        data["active_connection"] = cid
+        if profiles:
+            data["active_connection"] = next(iter(profiles))
+        else:
+            require(len(profiles) < 100, "Choose an active connection in config.json before adding another.")
+            cid = "current" if "current" not in profiles else uuid.uuid4().hex[:12]
+            profiles[cid] = {"name": label(config_of(data)), "config": config_of(data)}
+            data["active_connection"] = cid
     session.sync_connection(data)
     return data
 
@@ -278,7 +284,10 @@ def mutate(request: dict) -> dict:
             if previous and isinstance(previous.get("models"), list) and previous["models"]:
                 profile["models"] = list(previous["models"])
             profiles[cid] = profile
-            if request.get("default") is True:
+            if request.get("default") is True or (
+                data.get("active_connection") is None
+                and (config.get("model") or session.DEFAULT_MODELS.get(config["provider"]))
+            ):
                 activate(data, cid)
         elif operation == "activate":
             require(cid is not None, "Choose a connection.")
@@ -301,10 +310,28 @@ def mutate(request: dict) -> dict:
             else:
                 profiles[cid].pop("models", None)
         else:
-            require(cid is not None and cid != data["active_connection"],
-                    "Choose another default connection before deleting this one.", 409)
+            require(cid is not None, "Choose a connection.")
             require(request.get("confirm") is True, "Confirm connection removal.")
+            deleted_config = profiles[cid]["config"]
             del profiles[cid]
+            if cid == data.get("active_connection"):
+                if profiles:
+                    activate(data, next(iter(profiles)))
+                else:
+                    data["active_connection"] = None
+                    for key in session.CONNECTION_SETTINGS:
+                        data.pop(key, None)
+            from freehand.runtime.agent import plan_signs
+            if plan_signs(deleted_config) and not any(plan_signs(p["config"]) for p in profiles.values()):
+                try:
+                    store = auth.Store()
+                    auth_data = store.load()
+                    acct = auth_data.get("accounts", {}).get(auth_data.get("active")) if auth_data.get("active") else None
+                    if acct:
+                        auth._clear_tokens(acct)
+                        store.save(auth_data)
+                except Exception:
+                    pass
         # Removing a connection never removes a shared key or changes existing sessions.
         try:
             session.write_settings(data)

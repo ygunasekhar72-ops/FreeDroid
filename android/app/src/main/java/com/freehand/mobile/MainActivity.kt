@@ -358,7 +358,7 @@ class MainActivity : AppCompatActivity() {
                     onRestartService = { cb ->
                         splashOverlay.alpha = 1f
                         splashOverlay.visibility = View.VISIBLE
-                        setSplashText("Restarting Freehand Mobile…")
+                        setSplashText("Restarting FreeDroid…")
                         service?.restartEngine()
                         mainHandler.postDelayed(bootPollRunnable, 500L)
                         resolveJs(cb, "restarting")
@@ -422,7 +422,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val title = TextView(this).apply {
-            text = "Freehand Mobile"
+            text = "FreeDroid"
             textSize = 22f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -438,7 +438,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         splashStatus = TextView(this).apply {
-            text = "Preparing Freehand Mobile…"
+            text = "Preparing FreeDroid…"
             textSize = 14f
             setTextColor(Color.parseColor("#A1A1AA"))
             gravity = Gravity.CENTER
