@@ -1,28 +1,37 @@
 <div align="center">
 
-<img src="docs/assets/banner.png" alt="FreeDroid — On-Device AI Coding Agent for Android" width="100%" />
+<br />
 
-<br /><br />
+<img src="src/freehand/web/favicon.svg" alt="FreeDroid" width="150" height="150" />
+
+<h1>FreeDroid</h1>
+
+<p>
+  <strong>A 100% on-device AI coding agent and Linux workbench for Android—no laptop, no root, and no cloud lock-in.</strong><br />
+  Run a real Alpine Linux shell, Python 3.11, and any AI model directly from your phone with hardware-backed Zero-Key-Exposure security.
+</p>
+
+<p>
+  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest"><img src="https://img.shields.io/github/v/release/ygunasekhar72-ops/FreeDroid?style=flat-square&color=6333FF&label=release" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Android-arm64--v8a-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android arm64-v8a" />
+  <img src="https://img.shields.io/badge/runtime-Alpine%20Linux%20%2B%20Python%203.11-0EA5E9?style=flat-square&logo=linux&logoColor=white" alt="Alpine Linux + Python 3.11" />
+  <img src="https://img.shields.io/badge/size-19.5%20MB-FF3377?style=flat-square" alt="19.5 MB APK" />
+  <br />
+  <img src="https://img.shields.io/badge/VirusTotal-0%2F52%20Clean-10B981?style=flat-square&logo=virustotal&logoColor=white" alt="VirusTotal 0/52 Clean" />
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%20%2F%20MIT%20Base-64748B?style=flat-square" alt="License" />
+  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/stargazers"><img src="https://img.shields.io/github/stars/ygunasekhar72-ops/FreeDroid?style=flat-square&color=F59E0B" alt="GitHub Stars" /></a>
+</p>
+
+<br />
 
 <p>
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">
-    <img src="https://img.shields.io/github/v/release/ygunasekhar72-ops/FreeDroid?style=for-the-badge&color=6333FF&label=Release" alt="Latest Release" />
-  </a>
-  <img src="https://img.shields.io/badge/Android-arm64--v8a-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android arm64-v8a" />
-  <img src="https://img.shields.io/badge/Runtime-Alpine%20Linux%20%2B%20Python%203.11-0EA5E9?style=for-the-badge&logo=linux&logoColor=white" alt="Alpine Linux + Python 3.11" />
-  <img src="https://img.shields.io/badge/APK%20Size-19.5%20MB-FF3377?style=for-the-badge" alt="19.5 MB APK" />
-  <img src="https://img.shields.io/badge/VirusTotal-0%2F52%20Clean-10B981?style=for-the-badge&logo=virustotal&logoColor=white" alt="VirusTotal 0/52 Clean" />
-  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/stargazers">
-    <img src="https://img.shields.io/github/stars/ygunasekhar72-ops/FreeDroid?style=for-the-badge&color=F59E0B" alt="GitHub Stars" />
+    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.1.1-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
   </a>
 </p>
 
 <p>
-  <strong>A 100% on-device AI coding agent and Linux workbench for Android—no laptop, no root, and no cloud lock-in.</strong>
-</p>
-
-<p>
-  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest"><strong>Download APK</strong></a>
+  <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">Download FreeDroid</a>
   &nbsp;&middot;&nbsp;
   <a href="#why-freedroid">Why FreeDroid</a>
   &nbsp;&middot;&nbsp;
@@ -39,10 +48,6 @@
 
 > [!NOTE]
 > **FreeDroid** is an independent, Android-only mobile port built on the open-source [Microsoft FreeHand](https://github.com/microsoft/FreeHand) engine (MIT License). It is not affiliated with, sponsored by, or endorsed by Microsoft Corporation.
-
-## Download
-
-Grab the latest signed `arm64-v8a` APK directly from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**—single ~19.5 MB install, zero root required.
 
 ## Why FreeDroid
 
