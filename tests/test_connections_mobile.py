@@ -140,3 +140,41 @@ def test_v014_mobile_polish_contracts(tmp_path, monkeypatch):
 
     # 5. AndroidManifest handles uiMode|density without recreating WebView on Dark/Light toggle
     assert "uiMode|density" in manifest
+
+
+def test_custom_endpoint_after_deleting_last_connection(tmp_path, monkeypatch):
+    """Regression: deleting the last connection sets active_connection=None; adding a Custom
+    endpoint (cid=None, default=False) must NOT hit None==None and fail with model-required."""
+    monkeypatch.setenv("FREEHAND_HOME", str(tmp_path))
+    monkeypatch.delenv("FREEHAND_MOBILE_VAULT_URL", raising=False)
+    monkeypatch.delenv("FREEHAND_MOBILE_VAULT_TOKEN", raising=False)
+    monkeypatch.delenv("FREEHAND_MOBILE_ANDROID", raising=False)
+
+    from freehand import connections, session
+
+    v0 = connections.overview()
+    cid0 = v0["items"][0]["id"]
+    connections.mutate({"operation": "delete", "id": cid0, "confirm": True})
+    assert connections.overview()["active"] is None
+
+    # Save custom endpoint with no model yet (exact payload workbench.js sends)
+    res = connections.mutate({
+        "name": "Custom Gateway",
+        "config": {"provider": "openai-chat", "api_base": "https://api.example.com/v1", "auth": "api_key"},
+        "key": "sk-custom-test-key",
+        "default": False,
+    })
+    cid = res["id"]
+    assert res["ok"] is True
+
+    v1 = connections.overview()
+    assert len(v1["items"]) == 1
+    assert v1["items"][0]["credential"]["ready"] is True
+    assert v1["active"] is None
+
+    # Now pick a model & activate it
+    connections.mutate({"operation": "activate", "id": cid, "model": "my-custom-model"})
+    v2 = connections.overview()
+    assert v2["active"] == cid
+    assert v2["items"][0]["config"]["model"] == "my-custom-model"
+    assert session.read_settings()["model"] == "my-custom-model"

@@ -52,7 +52,7 @@ def materialize(settings: dict) -> dict:
                 and isinstance(p.get("config"), dict) for cid, p in profiles.items()),
             "Each saved connection needs an ID, a name and a configuration object.")
     cid = data.get("active_connection")
-    if had_connections and not profiles and cid is None:
+    if had_connections and cid is None:
         return data
     if not cid or cid not in profiles:
         if profiles:
@@ -258,7 +258,7 @@ def mutate(request: dict) -> dict:
         if cid:
             require(cid in profiles, "Connection not found.", 404)
         if operation == "save":
-            if cid == data["active_connection"] or request.get("default") is True:
+            if (cid is not None and cid == data.get("active_connection")) or request.get("default") is True:
                 require(config.get("model") or session.DEFAULT_MODELS.get(config["provider"]),
                         "Choose a default model before using this connection for new conversations.")
             require(cid or len(profiles) < 100, "At most 100 connections may be saved.")
@@ -275,7 +275,7 @@ def mutate(request: dict) -> dict:
                 env = (config.get("gateway") or {}).get("api_key_env") or config.get("api_key_env")
                 env = env or providers.get(config["provider"]).api_key_env
                 auth.Store().set_api_key(env, key.strip() if key else None)
-            if cid == data["active_connection"]:
+            if cid is not None and cid == data.get("active_connection"):
                 for setting in session.CONNECTION_SETTINGS:
                     data.pop(setting, None)
                 data.update(deepcopy(config))
