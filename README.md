@@ -26,7 +26,7 @@
 
 <p>
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">
-    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.1.3-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
+    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.1.4-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
   </a>
 </p>
 
@@ -34,6 +34,8 @@
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">Download FreeDroid</a>
   &nbsp;&middot;&nbsp;
   <a href="#why-freedroid">Why FreeDroid</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#built-100-on-mobile-with-freedroid">Built on Mobile</a>
   &nbsp;&middot;&nbsp;
   <a href="#zero-key-exposure-security">Security Architecture</a>
   &nbsp;&middot;&nbsp;
@@ -58,6 +60,15 @@
 | **Any AI Provider** | Bring your own model: **OpenAI Responses API** (with live WebSocket `response.steer`), **Anthropic Claude**, **Google Gemini / Vertex**, **GitHub Copilot**, **Azure / Bedrock**, or local OpenAI-compatible gateways. |
 | **Mobile-Polished Workbench** | Faithful FreeHand agent harness with plain-English `bash` progress, editable `transcript.json`, live token/cost/time meter, and a Termux-style Terminal Extra-Keys bar (`ESC`, `TAB`, sticky `CTRL`, arrows, pipes, `PASTE`). |
 | **True Background Execution** | Start a coding task and switch freely to Instagram, Netflix, or any other app—the Foreground Service + smart `WakeLock` keeps your agent running uninterrupted and sends a tap-to-open notification the moment it finishes. |
+
+## Built 100% on Mobile with FreeDroid
+
+Real interactive 3D web apps planned, coded, tested, and deployed **entirely on an Android phone** inside FreeDroid—no laptop involved:
+
+| Live Project | What It Is |
+| :--- | :--- |
+| **[Fuji — A walk in Yamanashi](https://unbound-donkey-cg3c.here.now/)** | Interactive 3D exploration walk built, tested, and deployed directly from FreeDroid on Android. |
+| **[Paris · Rive Gauche (3D)](https://precise-loop-3v9ghpg.shipstatic.com/)** | Real-time 3D walk through the Left Bank & Luxembourg Gardens with mobile joystick controls, photography album, and offline HTML export. |
 
 ## Zero-Key-Exposure Security
 

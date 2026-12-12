@@ -310,9 +310,18 @@
   // Returns "handled" if an overlay/drawer/sidebar/terminal was closed,
   // or "exit" when on the main chat screen so Android minimizes the app cleanly.
   window.__freehandMobileBack = function () {
-    const openDialog = document.querySelector("body > .pop, .pop, dialog[open], .modal.open, .popover:not([hidden]), .menu.open");
-    if (openDialog) {
+    const openMenu = document.querySelector("body > .pop, .pop, .popover:not([hidden]), .menu.open");
+    if (openMenu) {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      return "handled";
+    }
+    const openDialog = document.querySelector("dialog[open], .modal.open");
+    if (openDialog) {
+      if (openDialog.tagName === "DIALOG" && typeof openDialog.close === "function") {
+        openDialog.close();
+      } else {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      }
       return "handled";
     }
     const app = document.getElementById("app");

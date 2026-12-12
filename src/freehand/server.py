@@ -1216,6 +1216,10 @@ class Handler(BaseHTTPRequestHandler):
                 path = linked_file(c, data.get("path", ""))
                 action = str(data.get("action", ""))
                 url = hub.html_previews.url(path) if action == "browser" and path.suffix.lower() in HTML_FILES else ""
+                if os.environ.get("FREEHAND_MOBILE_ANDROID") == "1" and action == "browser":
+                    if not url:
+                        raise ApiError(400, "Only HTML files can be opened in the browser on Android. Use Download instead.")
+                    return {"ok": True, "url": url}
                 linked_file_action(path, action, browser_url=url, editor=str(data.get("editor", "code")))
                 return {"ok": True}
             if action == "message":

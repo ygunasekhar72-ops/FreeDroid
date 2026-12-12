@@ -71,6 +71,23 @@ class MobileBridge(
     }
 
     @JavascriptInterface
+    fun readText(): String {
+        return try {
+            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip ?: return ""
+            if (clip.itemCount <= 0) return ""
+            clip.getItemAt(0).coerceToText(activity)?.toString() ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    @JavascriptInterface
+    fun openExternal(url: String) {
+        activity.openExternalUrl(url)
+    }
+
+    @JavascriptInterface
     fun haptic(kind: String) {
         val duration = if (kind == "medium") 35L else 15L
         try {
@@ -107,5 +124,15 @@ class MobileBridge(
             .setContentIntent(reopen)
             .build()
         nm.notify(sessionId.hashCode(), notif)
+    }
+
+    @JavascriptInterface
+    fun downloadUrl(url: String, filename: String) {
+        activity.downloadDirectlyToDownloads(url, filename)
+    }
+
+    @JavascriptInterface
+    fun downloadBase64(filename: String, mimeType: String, base64Data: String) {
+        activity.downloadBase64ToDownloads(filename, mimeType, base64Data)
     }
 }

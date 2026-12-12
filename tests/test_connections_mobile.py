@@ -86,3 +86,57 @@ def test_background_execution_and_serif_logo_contracts():
         svg = Path(f"src/freehand/web/{svg_name}").read_text(encoding="utf-8")
         assert "<text" not in svg, f"{svg_name} should use vector paths, not system fallback <text>"
         assert '<g class="word"' in svg
+
+
+def test_native_android_direct_downloads_contract():
+    ma = Path("android/app/src/main/java/com/freehand/mobile/MainActivity.kt").read_text(encoding="utf-8")
+    mb = Path("android/app/src/main/java/com/freehand/mobile/MobileBridge.kt").read_text(encoding="utf-8")
+    jsb = Path("src/freehand/web/mobile-bridge.js").read_text(encoding="utf-8")
+    app_js = Path("src/freehand/web/app.js").read_text(encoding="utf-8")
+
+    assert "MediaStore.Downloads.EXTERNAL_CONTENT_URI" in ma
+    assert "fun downloadDirectlyToDownloads(" in ma
+    assert "fun downloadBase64ToDownloads(" in ma
+    assert "fun downloadUrl(" in mb
+    assert "fun downloadBase64(" in mb
+    assert "downloadUrl:" in jsb and "downloadBlob:" in jsb
+    assert "window.freehandMobile?.downloadUrl" in app_js
+    assert "window.freehandMobile?.downloadBlob" in app_js
+
+
+def test_v014_mobile_polish_contracts(tmp_path, monkeypatch):
+    """Verify v0.1.4 Android polish: Open-in-browser URL handoff, clipboard readText,
+    native <dialog>.close() on Back, extension-safe file chooser, and uiMode configChanges."""
+    import os
+    from pathlib import Path as _P
+
+    repo = _P(__file__).resolve().parents[1]
+    srv_src = (repo / "src/freehand/server.py").read_text(encoding="utf-8")
+    app_src = (repo / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    bridge_js = (repo / "src/freehand/web/mobile-bridge.js").read_text(encoding="utf-8")
+    ui_js = (repo / "src/freehand/web/mobile-ui.js").read_text(encoding="utf-8")
+    bridge_kt = (repo / "android/app/src/main/java/com/freehand/mobile/MobileBridge.kt").read_text(encoding="utf-8")
+    main_kt = (repo / "android/app/src/main/java/com/freehand/mobile/MainActivity.kt").read_text(encoding="utf-8")
+    manifest = (repo / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+
+    # 1. Open in browser returns live preview URL on Android instead of running xdg-open
+    assert 'if os.environ.get("FREEHAND_MOBILE_ANDROID") == "1" and action == "browser":' in srv_src
+    assert 'return {"ok": True, "url": url}' in srv_src
+    assert "window.freehandMobile.openExternal(res.url)" in app_src
+    assert "fun openExternal(url: String)" in bridge_kt
+    assert "fun openExternalUrl(rawUrl: String)" in main_kt
+
+    # 2. Native clipboard readText for Terminal PASTE button
+    assert "fun readText(): String" in bridge_kt
+    assert 'typeof native.readText === "function"' in bridge_js
+
+    # 3. Android Back closes native <dialog[open]> via .close()
+    assert 'openDialog.tagName === "DIALOG" && typeof openDialog.close === "function"' in ui_js
+    assert "openDialog.close();" in ui_js
+
+    # 4. File chooser normalizes extension filters (e.g. .md) so DocumentsUI doesn't grey out files
+    assert 'val hasExtension = rawTypes.any { it.startsWith(".") }' in main_kt
+    assert "downloadSavePicker" not in main_kt
+
+    # 5. AndroidManifest handles uiMode|density without recreating WebView on Dark/Light toggle
+    assert "uiMode|density" in manifest

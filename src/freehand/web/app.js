@@ -170,7 +170,9 @@ const exportSession = async (id, format = "") => {
 };
 const downloadFile = async (sid, path, name) => {
   try {
-    saveBlob(await fetchBlob(`/api/sessions/${sid}/download?path=${encodeURIComponent(path)}`), name);
+    const url = `/api/sessions/${sid}/download?path=${encodeURIComponent(path)}`;
+    if (window.freehandMobile?.downloadUrl?.(url, name)) return;
+    saveBlob(await fetchBlob(url), name);
   } catch (err) {
     notice(err.message);
   }
@@ -190,6 +192,7 @@ const fetchBlob = async (path) => {
   return response.blob();
 };
 const saveBlob = (blob, name) => {
+  if (window.freehandMobile?.downloadBlob?.(blob, name)) return;
   const url = URL.createObjectURL(blob);
   const a = el("a");
   a.href = url;
@@ -1276,8 +1279,15 @@ function userNode(ev) {
 // Keep the session with the click: opening a menu or waiting for the OS must not follow a later session switch.
 async function fileAction(sid, path, action) {
   try {
-    await api(`/api/sessions/${sid}/file-action`, { path, action,
+    const res = await api(`/api/sessions/${sid}/file-action`, { path, action,
       ...(action === "editor" ? { editor: recall("freehand.editor", "code") } : {}) });
+    if (res && res.url) {
+      if (window.freehandMobile && typeof window.freehandMobile.openExternal === "function") {
+        window.freehandMobile.openExternal(res.url);
+      } else {
+        window.open(res.url, "_blank", "noopener");
+      }
+    }
   }
   catch (err) { toast(err.message); }
 }

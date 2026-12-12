@@ -69,9 +69,16 @@
           if (nativeCopy(text)) return Promise.resolve();
           return origWrite ? origWrite(text) : Promise.reject(new Error("Clipboard unavailable"));
         },
-        readText: origClip && typeof origClip.readText === "function"
-          ? origClip.readText.bind(origClip)
-          : () => Promise.resolve(""),
+        readText: () => {
+          try {
+            if (typeof native.readText === "function") {
+              return Promise.resolve(String(native.readText() || ""));
+            }
+          } catch {}
+          return origClip && typeof origClip.readText === "function"
+            ? origClip.readText.bind(origClip)()
+            : Promise.resolve("");
+        },
       };
       Object.defineProperty(navigator, "clipboard", { value: shim, configurable: true });
     } catch {}
@@ -126,6 +133,49 @@
       } catch {}
     },
     copyText: (text) => nativeCopy(text),
+    readText: () => {
+      try {
+        if (typeof native.readText === "function") return String(native.readText() || "");
+      } catch {}
+      return "";
+    },
+    openExternal: (url) => {
+      try {
+        if (typeof native.openExternal === "function") {
+          native.openExternal(String(url || ""));
+          return true;
+        }
+      } catch {}
+      return false;
+    },
+    downloadUrl: (url, name) => {
+      try {
+        if (typeof native.downloadUrl === "function") {
+          native.downloadUrl(String(url || ""), String(name || "download"));
+          return true;
+        }
+      } catch {}
+      return false;
+    },
+    downloadBlob: (blob, name) => {
+      try {
+        if (typeof native.downloadBase64 === "function" && blob) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const s = String(reader.result || "");
+            const idx = s.indexOf(",");
+            native.downloadBase64(
+              String(name || "download"),
+              String(blob.type || "application/octet-stream"),
+              idx >= 0 ? s.slice(idx + 1) : ""
+            );
+          };
+          reader.readAsDataURL(blob);
+          return true;
+        }
+      } catch {}
+      return false;
+    },
     setSystemTheme: (dark) => {
       try {
         if (typeof native.setSystemTheme === "function") native.setSystemTheme(Boolean(dark));
