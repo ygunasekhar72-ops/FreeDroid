@@ -2,9 +2,9 @@
 
 <br />
 
-<img src="src/freehand/web/favicon.svg" alt="FreeDroid" width="150" height="150" />
+<img src="src/freehand/web/favicon.svg" alt="FreeDroid — On-Device AI Coding Agent and Linux Workbench for Android" width="150" height="150" />
 
-<h1>FreeDroid</h1>
+<h1>FreeDroid — On-Device AI Coding Agent for Android</h1>
 
 <p>
   <strong>A 100% on-device AI coding agent and Linux workbench for Android—no laptop, no root, and no cloud lock-in.</strong><br />
@@ -87,6 +87,18 @@ flowchart LR
 3. **Hard Path Guards & Output Redaction:** App-private paths (`/data/data/`, `auth.json`, `/proc/*/environ`) are blocked, and any known secret pattern printed by a command is scrubbed to `[REDACTED_SECRET]` before reaching the model context or session log.
 
 Read the full threat model in **[SECURITY.md](SECURITY.md)**.
+
+## Install FreeDroid APK on Android
+
+1. Download the latest signed **`FreeDroid-v0.1.4-release.apk`** (`arm64-v8a`, ~19.6 MB) from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**.
+2. Open the APK on your Android phone (Android 10+ / `arm64-v8a`) and allow installation from your browser or Files app.
+3. Launch **FreeDroid**, add your preferred AI provider (**ChatGPT / OpenAI**, **Anthropic Claude**, **Google Gemini**, **GitHub Copilot**, or any **Custom OpenAI-compatible endpoint**), and start building directly on your phone.
+
+## Frequently Asked Questions
+
+- **Does FreeDroid require root or a laptop?** No. FreeDroid bundles Python 3.11 and an unprivileged Alpine Linux PRoot sandbox that runs 100% locally on stock Android phones.
+- **Can FreeDroid run AI coding tasks in the background?** Yes. Start a task and switch to other apps—FreeDroid's Foreground Service keeps the agent running and notifies you when it finishes.
+- **Are my API keys safe from terminal commands?** Yes. Keys live in Android Keystore (AES-256-GCM) and are scrubbed from every `bash` command, PTY terminal, and MCP server environment.
 
 ## Support This Project
 
