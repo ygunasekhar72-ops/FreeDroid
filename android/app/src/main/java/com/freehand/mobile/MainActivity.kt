@@ -620,7 +620,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun sanitizeDownloadName(raw: String): String {
         val cleaned = raw.substringAfterLast('/').substringAfterLast('\\')
-            .replace(Regex("[\r\n\t:*?"<>|]"), "_")
+            .replace(Regex("[\\r\\n\\t:*?\"<>|]"), "_")
             .trim()
         return cleaned.ifBlank { "freedroid-download" }
     }
