@@ -62,3 +62,27 @@ def test_delete_active_and_last_connection_clears_chatgpt_login(tmp_path: Path, 
     ov2 = connections.overview()
     assert ov2["active"] is None
     assert ov2["items"] == []
+
+
+def test_background_execution_and_serif_logo_contracts():
+    import json
+    from freehand import mobile_entry
+
+    status = json.loads(mobile_entry.get_busy_status())
+    assert set(status) >= {"busy", "active_count", "title"}
+    assert status["busy"] is False
+
+    manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+    assert "android.permission.WAKE_LOCK" in manifest
+    assert "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in manifest
+    assert 'android:launchMode="singleTop"' in manifest
+
+    service_kt = Path("android/app/src/main/java/com/freehand/mobile/FreehandService.kt").read_text(encoding="utf-8")
+    assert "PARTIAL_WAKE_LOCK" in service_kt
+    assert "get_busy_status" in service_kt
+    assert "postTaskCompleteNotification" in service_kt
+
+    for svg_name in ("logo-on-dark.svg", "logo-on-light.svg", "splash.svg"):
+        svg = Path(f"src/freehand/web/{svg_name}").read_text(encoding="utf-8")
+        assert "<text" not in svg, f"{svg_name} should use vector paths, not system fallback <text>"
+        assert '<g class="word"' in svg

@@ -6375,3 +6375,31 @@ window.addEventListener("hashchange", () => {
     loadOverview().catch(() => {});
   }, 3000);
 })();
+
+// Background-resume sync: when returning to FreeDroid from another app (e.g. Instagram/Netflix),
+// reconnect any paused EventSource and pull the latest transcript/sidebar state cleanly.
+(() => {
+  let resumePending = false;
+  const syncAfterBackground = async () => {
+    if (resumePending) return;
+    resumePending = true;
+    try {
+      await loadOverview().catch(() => {});
+      if (view.session) {
+        const closed = !view.stream || view.stream.readyState === EventSource.CLOSED || view.reconnecting;
+        if (closed) {
+          await openSession(view.session);
+        } else {
+          await refreshAssetTicket(view.session).catch(() => {});
+          refreshChanged();
+        }
+      }
+    } catch {} finally {
+      resumePending = false;
+    }
+  };
+  window.addEventListener("freedroid:resume", () => { void syncAfterBackground(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void syncAfterBackground();
+  });
+})();

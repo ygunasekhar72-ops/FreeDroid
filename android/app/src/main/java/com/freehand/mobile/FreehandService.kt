@@ -8,16 +8,23 @@ import android.app.Service
 import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 /**
  * Foreground service hosting:
  * 1. KeystoreVault (hardware-backed loopback credential broker)
- * 2. Embedded CPython 3.11 via Chaquopy running FreeHand's Control Plane in-process
+ * 2. Embedded CPython 3.11 via Chaquopy running FreeDroid's Control Plane in-process
  * 3. Isolated Alpine Linux rootfs + PRoot sandbox for real developer toolchains
+ * 4. Background Agent Monitor: holds a PARTIAL_WAKE_LOCK while AI tasks run so work
+ *    continues uninterrupted while the user switches to Instagram, Netflix, or any other app,
+ *    and posts a tap-to-open completion notification when done.
  */
 class FreehandService : Service() {
 
@@ -27,19 +34,28 @@ class FreehandService : Service() {
 
     private val binder = LocalBinder()
     private val io = Executors.newSingleThreadExecutor()
+    private var bgMonitor: ScheduledExecutorService? = null
     private lateinit var vault: KeystoreVault
     private lateinit var sandbox: ProotSandboxManager
     private lateinit var bootstrapper: RuntimeBootstrapper
+    private var wakeLock: PowerManager.WakeLock? = null
 
     @Volatile var webUrl: String? = null
         private set
     @Volatile var currentStatus: String = "Preparing FreeDroid…"
         private set
+    @Volatile var isAppInForeground: Boolean = true
+    @Volatile private var wasBusy: Boolean = false
+    @Volatile private var lastActiveTitle: String = ""
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
-        startForeground(NOTIF_ID, buildNotification(currentStatus))
+        createNotificationChannels()
+        startForeground(NOTIF_ID, buildNotification(currentStatus, indeterminate = false))
+        val pm = getSystemService(PowerManager::class.java)
+        wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FreeDroid:BackgroundAgent")?.apply {
+            setReferenceCounted(false)
+        }
         vault = KeystoreVault(this).also { it.start() }
         sandbox = ProotSandboxManager(this).also { it.ensureDirectories() }
         bootstrapper = RuntimeBootstrapper(this)
@@ -65,6 +81,8 @@ class FreehandService : Service() {
     }
 
     override fun onDestroy() {
+        stopBackgroundMonitor()
+        releaseWakeLock()
         stopEngine()
         vault.stop()
         io.shutdownNow()
@@ -73,15 +91,89 @@ class FreehandService : Service() {
 
     fun restartEngine() {
         io.execute {
+            stopBackgroundMonitor()
+            releaseWakeLock()
             stopEngine()
             startEngine()
         }
     }
 
-    private fun reportStatus(text: String) {
+    private fun reportStatus(text: String, indeterminate: Boolean = false) {
         currentStatus = text
-        updateNotification(text)
+        updateNotification(text, indeterminate)
         sendBroadcast(Intent(ACTION_ENGINE_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, text))
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            val wl = wakeLock ?: return
+            if (!wl.isHeld) {
+                // 30-minute safety timeout, refreshed as long as agent stays busy
+                wl.acquire(30L * 60L * 1000L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            val wl = wakeLock ?: return
+            if (wl.isHeld) wl.release()
+        } catch (_: Exception) {}
+    }
+
+    private fun startBackgroundMonitor() {
+        stopBackgroundMonitor()
+        val exec = Executors.newSingleThreadScheduledExecutor()
+        bgMonitor = exec
+        exec.scheduleWithFixedDelay({
+            try {
+                if (webUrl == null || !Python.isStarted()) return@scheduleWithFixedDelay
+                val raw = Python.getInstance()
+                    .getModule("freehand.mobile_entry")
+                    .callAttr("get_busy_status")
+                    .toString()
+                val obj = JSONObject(raw)
+                val busy = obj.optBoolean("busy", false)
+                val title = obj.optString("title", "").trim()
+
+                if (busy) {
+                    acquireWakeLock()
+                    if (title.isNotEmpty()) lastActiveTitle = title
+                    val label = if (title.isNotEmpty()) {
+                        "Working in background: $title"
+                    } else {
+                        "Working on your task in background…"
+                    }
+                    if (!wasBusy || currentStatus != label) {
+                        currentStatus = label
+                        updateNotification(label, indeterminate = true)
+                    }
+                    wasBusy = true
+                } else if (wasBusy) {
+                    wasBusy = false
+                    releaseWakeLock()
+                    currentStatus = "FreeDroid running locally"
+                    updateNotification(currentStatus, indeterminate = false)
+                    if (!isAppInForeground) {
+                        val doneBody = if (lastActiveTitle.isNotEmpty()) {
+                            "Finished: $lastActiveTitle — tap to view"
+                        } else {
+                            "Your background task is complete — tap to view"
+                        }
+                        postTaskCompleteNotification("FreeDroid finished", doneBody)
+                    }
+                    lastActiveTitle = ""
+                }
+            } catch (_: Exception) {}
+        }, 2L, 2L, TimeUnit.SECONDS)
+    }
+
+    private fun stopBackgroundMonitor() {
+        try {
+            bgMonitor?.shutdownNow()
+        } catch (_: Exception) {}
+        bgMonitor = null
+        wasBusy = false
     }
 
     private fun startEngine() {
@@ -117,6 +209,7 @@ class FreehandService : Service() {
 
                 webUrl = url
                 reportStatus("FreeDroid running locally")
+                startBackgroundMonitor()
                 sendBroadcast(
                     Intent(ACTION_ENGINE_READY)
                         .setPackage(packageName)
@@ -137,40 +230,65 @@ class FreehandService : Service() {
         } catch (_: Exception) {}
     }
 
-    private fun createNotificationChannel() {
+    private fun createNotificationChannels() {
         val nm = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "FreeDroid Engine",
-            NotificationManager.IMPORTANCE_LOW
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "FreeDroid Engine", NotificationManager.IMPORTANCE_LOW)
         )
-        nm.createNotificationChannel(channel)
+        nm.createNotificationChannel(
+            NotificationChannel(COMPLETE_CHANNEL_ID, "Background Task Alerts", NotificationManager.IMPORTANCE_HIGH)
+        )
     }
 
-    private fun buildNotification(text: String): Notification {
-        val openIntent = PendingIntent.getActivity(
+    private fun reopenIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+    }
+
+    private fun buildNotification(text: String, indeterminate: Boolean): Notification {
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("FreeDroid")
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_stat_freehand)
             .setOngoing(true)
-            .setContentIntent(openIntent)
-            .build()
+            .setOnlyAlertOnce(true)
+            .setContentIntent(reopenIntent())
+        if (indeterminate) {
+            builder.setProgress(0, 0, true)
+        }
+        return builder.build()
     }
 
-    private fun updateNotification(text: String) {
+    private fun updateNotification(text: String, indeterminate: Boolean) {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTIF_ID, buildNotification(text))
+        nm.notify(NOTIF_ID, buildNotification(text, indeterminate))
+    }
+
+    private fun postTaskCompleteNotification(title: String, body: String) {
+        val nm = getSystemService(NotificationManager::class.java)
+        val notif = NotificationCompat.Builder(this, COMPLETE_CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSmallIcon(R.drawable.ic_stat_freehand)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(reopenIntent())
+            .build()
+        nm.notify(COMPLETE_NOTIF_ID, notif)
     }
 
     companion object {
         const val CHANNEL_ID = "freehand_engine_channel"
+        const val COMPLETE_CHANNEL_ID = "freedroid_task_complete"
         const val NOTIF_ID = 1001
+        const val COMPLETE_NOTIF_ID = 1002
         const val ACTION_RESTART = "com.freehand.mobile.ACTION_RESTART"
         const val ACTION_ENGINE_READY = "com.freehand.mobile.ACTION_ENGINE_READY"
         const val ACTION_ENGINE_STATUS = "com.freehand.mobile.ACTION_ENGINE_STATUS"

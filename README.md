@@ -26,7 +26,7 @@
 
 <p>
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">
-    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.1.1-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
+    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.1.3-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
   </a>
 </p>
 
@@ -56,7 +56,8 @@
 | **On-Device Linux & Python** | Bundled **Python 3.11** (Chaquopy) + unprivileged **Alpine Linux PRoot** sandbox so `bash`, `git`, package installs, and local dev servers run natively on Android. |
 | **Zero-Key-Exposure Vault** | API keys and OAuth tokens are encrypted at rest with **AES-256-GCM** in Android Keystore—never written as plaintext `auth.json` and completely unreachable from `bash`. |
 | **Any AI Provider** | Bring your own model: **OpenAI Responses API** (with live WebSocket `response.steer`), **Anthropic Claude**, **Google Gemini / Vertex**, **GitHub Copilot**, **Azure / Bedrock**, or local OpenAI-compatible gateways. |
-| **Mobile-Polished Workbench** | Faithful FreeHand agent harness with plain-English `bash` progress, editable `transcript.json`, live token/cost/time meter, touch-tuned UI, and a Foreground Service for long-running tasks. |
+| **Mobile-Polished Workbench** | Faithful FreeHand agent harness with plain-English `bash` progress, editable `transcript.json`, live token/cost/time meter, and a Termux-style Terminal Extra-Keys bar (`ESC`, `TAB`, sticky `CTRL`, arrows, pipes, `PASTE`). |
+| **True Background Execution** | Start a coding task and switch freely to Instagram, Netflix, or any other app—the Foreground Service + smart `WakeLock` keeps your agent running uninterrupted and sends a tap-to-open notification the moment it finishes. |
 
 ## Zero-Key-Exposure Security
 

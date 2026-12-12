@@ -2,6 +2,8 @@ package com.freehand.mobile
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -63,7 +65,7 @@ class MobileBridge(
         activity.runOnUiThread {
             try {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("Freehand Mobile", text))
+                cm.setPrimaryClip(ClipData.newPlainText("FreeDroid", text))
             } catch (_: Exception) {}
         }
     }
@@ -89,11 +91,20 @@ class MobileBridge(
         nm.createNotificationChannel(
             NotificationChannel(chId, "Turn Alerts", NotificationManager.IMPORTANCE_DEFAULT)
         )
+        val reopen = PendingIntent.getActivity(
+            activity,
+            sessionId.hashCode(),
+            Intent(activity, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val notif = NotificationCompat.Builder(activity, chId)
-            .setContentTitle(title.ifBlank { "Freehand Mobile" })
+            .setContentTitle(title.ifBlank { "FreeDroid" })
             .setContentText(body)
             .setSmallIcon(R.drawable.ic_stat_freehand)
             .setAutoCancel(true)
+            .setContentIntent(reopen)
             .build()
         nm.notify(sessionId.hashCode(), notif)
     }

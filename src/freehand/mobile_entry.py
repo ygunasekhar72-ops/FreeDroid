@@ -12,6 +12,7 @@ from typing import Any
 
 _lock = threading.Lock()
 _httpd: Any = None
+_hub: Any = None
 _url: str | None = None
 
 
@@ -41,7 +42,7 @@ def start_server(
     proot_tmp_dir: str = "",
 ) -> str:
     """Configure mobile security environment, start the local server, and return its URL."""
-    global _httpd, _url
+    global _httpd, _hub, _url
     with _lock:
         if _httpd is not None and _url is not None:
             return _url
@@ -80,13 +81,14 @@ def start_server(
         )
         thread.start()
         _httpd = httpd
+        _hub = hub
         _url = url
         return url
 
 
 def stop_server() -> None:
     """Gracefully stop the running local HTTP server."""
-    global _httpd, _url
+    global _httpd, _hub, _url
     with _lock:
         if _httpd is not None:
             try:
@@ -95,4 +97,28 @@ def stop_server() -> None:
             except Exception:  # noqa: BLE001
                 pass
         _httpd = None
+        _hub = None
         _url = None
+
+
+def get_busy_status() -> str:
+    """Return JSON status of active background agent turns for FreehandService WakeLock & notifications."""
+    import json
+    from freehand import session
+
+    hub = _hub
+    if hub is None:
+        return json.dumps({"busy": False, "active_count": 0, "title": ""})
+    try:
+        with hub.lock:
+            active = [c for c in hub.controllers.values() if c.busy]
+        title = ""
+        if active:
+            try:
+                info = session.info(active[0].dir) or {}
+                title = str(info.get("title") or "").strip()
+            except Exception:  # noqa: BLE001
+                title = ""
+        return json.dumps({"busy": bool(active), "active_count": len(active), "title": title})
+    except Exception:  # noqa: BLE001
+        return json.dumps({"busy": False, "active_count": 0, "title": ""})

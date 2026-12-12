@@ -17,6 +17,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
@@ -173,6 +175,7 @@ class MainActivity : AppCompatActivity() {
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = (binder as? FreehandService.LocalBinder)?.getService()
+            service?.isAppInForeground = !isFinishing && !isDestroyed
             service?.currentStatus?.let { setSplashText(it) }
             service?.webUrl?.let { loadLocalUrl(it) }
         }
@@ -248,6 +251,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         requestNotificationsIfNeeded()
+        requestIgnoreBatteryOptimizationsIfNeeded()
 
         rootView = FrameLayout(this).apply { setBackgroundColor(bgColor) }
         val root = rootView
@@ -479,6 +483,40 @@ class MainActivity : AppCompatActivity() {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        service?.isAppInForeground = true
+        if (::webView.isInitialized) {
+            webView.onResume()
+            webView.resumeTimers()
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('freedroid:resume'));",
+                null
+            )
+        }
+    }
+
+    override fun onPause() {
+        service?.isAppInForeground = false
+        // Intentionally do NOT call webView.pauseTimers() so background SSE/state recovers cleanly
+        super.onPause()
+    }
+
+    private fun requestIgnoreBatteryOptimizationsIfNeeded() {
+        try {
+            val pm = getSystemService(PowerManager::class.java) ?: return
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return
+            val prefs = getSharedPreferences("freehand_ui_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("battery_opt_prompted", false)) return
+            prefs.edit().putBoolean("battery_opt_prompted", true).apply()
+            val intent = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
