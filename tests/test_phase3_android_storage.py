@@ -28,11 +28,12 @@ def test_storage_defaults_off_and_zero_mounts(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("FREEHAND_STORAGE_PERMISSION_GRANTED", "1")
 
     # Even with env dirs and permission present, flags default Off -> zero binds!
-    assert android_storage.resolve_storage_binds(tp_root) == []
+    binds = android_storage.resolve_storage_binds(tp_root)
+    assert len(binds) == 1 and binds[0][1] == "/mnt/android"  # SAF active by default; /mnt/sdcard remains opt-in
     st = android_storage.storage_status(tp_root)
-    assert st["saf_enabled"] is False
+    assert st["saf_enabled"] is True
     assert st["full_enabled"] is False
-    assert st["active_mounts"] == []
+    assert len(st["active_mounts"]) == 1 and st["active_mounts"][0]["guest"] == "/mnt/android"
 
 
 def test_saf_and_full_storage_permission_gate_and_proot_binds(tmp_path: Path, monkeypatch):

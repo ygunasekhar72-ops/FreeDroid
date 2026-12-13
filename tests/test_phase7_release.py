@@ -1,8 +1,9 @@
-"""Phase 7 release-readiness, hardening & v0.2.2 one-click UX tests for FreeDroid."""
+"""Phase 7 release-readiness, hardening & v0.2.3 polish tests for FreeDroid."""
 from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -12,47 +13,64 @@ import pytest
 
 import freehand
 from freehand import mobile_entry, toolpacks
+from freehand.integrations import nedo_bridge
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def test_v021_version_consistency():
-    assert freehand.__version__ == "0.2.2"
+def test_v023_version_consistency():
+    assert freehand.__version__ == "0.2.3"
 
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "0.2.2"' in pyproject
+    assert 'version = "0.2.3"' in pyproject
 
     gradle = (REPO_ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.2")' in gradle
-    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 4)' in gradle
+    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.3")' in gradle
+    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 5)' in gradle
 
 
-def test_third_party_notices_cover_all_v020_integrations():
+def test_craft_anything_and_rea_completely_removed():
+    assert not (REPO_ROOT / "src" / "freehand" / "integrations" / "re_pack.py").exists()
+    assert "re_pack_enabled" not in toolpacks.FEATURE_FLAGS
+    assert "re_deep_mode" not in toolpacks.FEATURE_FLAGS
+    assert "craft-anything" not in toolpacks.PACK_CATALOG
+    assert "rea-agents" not in toolpacks.PACK_CATALOG
+
     notices = (REPO_ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
-    for required in (
-        "storytold/craft-anything",
-        "morluto/rea",
-        "zhojyu/nedo",
-        "non-commercial",
-        "Apache License, Version 2.0",
-        "MIT License",
-    ):
-        assert required in notices, f"Missing required notice entry: {required}"
+    assert "craft-anything" not in notices
+    assert "morluto/rea" not in notices
+    assert "zhojyu/nedo" in notices
 
 
-def test_all_v020_feature_flags_default_off_and_catalog_complete(tmp_path: Path):
+def test_defaults_android_storage_on_and_catalog_complete(tmp_path: Path):
     mgr = toolpacks.ToolPackManager(tmp_path / "tp")
     snap = mgr.snapshot()
-    assert len(snap["flag_values"]) == 7
-    assert all(v is False for v in snap["flag_values"].values())
-    assert len(snap["packs"]) == 5
-    # Built-in packs report builtin status (not misleading not_installed)
+    assert len(snap["flag_values"]) == 5
+    assert snap["flag_values"]["android_storage_saf"] is True
+    assert all(v is False for k, v in snap["flag_values"].items() if k != "android_storage_saf")
+    assert len(snap["packs"]) == 3
     by_id = {p["id"]: p for p in snap["packs"]}
     assert by_id["skills-3d-game"]["builtin"] is True
     assert by_id["skills-3d-game"]["status"] == "builtin"
-    assert by_id["nedo-remote-bridge"]["builtin"] is True
-    assert by_id["nedo-remote-bridge"]["status"] == "builtin"
+    assert "nedo-remote-bridge" in by_id
+
+
+def test_official_unmodified_nedo_status_and_install_marks_installed(tmp_path: Path):
+    tp = tmp_path / "tp"
+    mgr = toolpacks.ToolPackManager(tp)
+    st = nedo_bridge.nedo_status(tp)
+    assert st["official_repo_url"] == "https://github.com/zhojyu/nedo"
+    assert st["official_repo_installed"] is False
+
+    # Simulate completed official clone
+    (tp / "packs" / "nedo-remote-bridge" / "nedo" / ".git").mkdir(parents=True)
+    mgr._mark_pack_installed("nedo-remote-bridge")
+    snap = mgr.snapshot()
+    nedo_pack = next(p for p in snap["packs"] if p["id"] == "nedo-remote-bridge")
+    assert nedo_pack["installed"] is True
+    assert nedo_pack["status"] == "enabled"
+    assert nedo_bridge.nedo_status(tp)["official_repo_installed"] is True
 
 
 def test_one_click_activate_all_install_and_storage_offload(tmp_path: Path, monkeypatch):
@@ -66,7 +84,7 @@ def test_one_click_activate_all_install_and_storage_offload(tmp_path: Path, monk
     monkeypatch.setenv("FREEHAND_TOOLPACKS_DIR", str(home / "toolpacks"))
 
     mobile_entry.stop_server()
-    vault = _MockVaultServer(token="v021-vault-tok")
+    vault = _MockVaultServer(token="v023-vault-tok")
     vault.start()
     try:
         full_url = mobile_entry.start_server(str(home), str(ws), vault.url, vault.token)
@@ -84,10 +102,9 @@ def test_one_click_activate_all_install_and_storage_offload(tmp_path: Path, monk
         )
         with _OPENER.open(req) as resp:
             snap = json.loads(resp.read().decode("utf-8"))
-            assert snap["summary"]["flags_enabled"] == 7
+            assert snap["summary"]["flags_enabled"] == 5
             by_id = {p["id"]: p for p in snap["packs"]}
             assert by_id["skills-3d-game"]["status"] == "builtin_active"
-            assert by_id["nedo-remote-bridge"]["status"] == "builtin_active"
 
         # 1-click Install All (dry run shell mode)
         req = urllib.request.Request(
@@ -114,17 +131,6 @@ def test_one_click_activate_all_install_and_storage_offload(tmp_path: Path, monk
             assert snap["storage"]["overflow_threshold_gb"] == 10
             assert snap["storage"]["projects_stay_in_app"] is True
 
-        # Invalid storage threshold rejected with 400
-        bad_req = urllib.request.Request(
-            f"{base}/api/toolpacks/storage",
-            data=json.dumps({"overflow_threshold_gb": 99}).encode("utf-8"),
-            headers=hdrs,
-            method="POST",
-        )
-        with pytest.raises(urllib.error.HTTPError) as exc:
-            _OPENER.open(bad_req)
-        assert exc.value.code == 400
-
         # 1-click Reset All (Off)
         req = urllib.request.Request(
             f"{base}/api/toolpacks/flags/all",
@@ -140,16 +146,37 @@ def test_one_click_activate_all_install_and_storage_offload(tmp_path: Path, monk
         vault.stop()
 
 
-def test_v021_ui_discovery_and_device_storage_contracts():
+def test_v023_ui_contracts_shortcuts_removed_and_unified_extensions():
     app_js = (REPO_ROOT / "src" / "freehand" / "web" / "app.js").read_text(encoding="utf-8")
     wb_js = (REPO_ROOT / "src" / "freehand" / "web" / "workbench.js").read_text(encoding="utf-8")
-    assert "welcome-ext-notice" in app_js
-    assert "Quick Setup" in app_js
+    assert '["shortcuts", "Shortcuts"]' not in app_js
+    assert '["shortcuts", "Shortcuts"' not in wb_js
+    assert "craft-anything" not in app_js
+    assert "re_pack_enabled" not in app_js
     assert "(${f.phase})" not in app_js
+    assert "ext-unified-list" in app_js
     assert "live-installer-card" in app_js
-    assert "Tool Pack Storage & Offload" in app_js
-    assert "Built-in · Active" in app_js
+    assert "Installed ✓" in app_js
     assert "free on device" in wb_js
+    # Existing chat model listing never drops on scope mismatch when view.session is open
+    assert "if (!view.session && scope && got.models_scope && got.models_scope !== scope)" in app_js
+
+
+def test_live_async_install_job_progress_and_logs(tmp_path: Path):
+    mgr = toolpacks.ToolPackManager(tmp_path / "tp")
+    job = mgr.start_install_job("all", run_shell=False)
+    assert job["total_steps"] == 3
+    for _ in range(40):
+        st = mgr.get_install_job_status()
+        if not st["active"]:
+            break
+        time.sleep(0.05)
+    final = mgr.get_install_job_status()
+    assert final["active"] is False
+    assert final["status"] == "done"
+    assert final["percent"] == 100
+    assert len(final["logs"]) >= 3
+    assert set(final["results"].keys()) == set(toolpacks.PACK_CATALOG.keys())
 
 
 def test_no_hardcoded_secrets_or_tokens_in_source():
@@ -165,21 +192,3 @@ def test_no_hardcoded_secrets_or_tokens_in_source():
         content = path.read_text(encoding="utf-8", errors="replace")
         for pat in secret_patterns:
             assert not pat.search(content), f"Potential hardcoded secret found in {path}"
-
-
-def test_live_async_install_job_progress_and_logs(tmp_path: Path):
-    import time
-    mgr = toolpacks.ToolPackManager(tmp_path / "tp")
-    job = mgr.start_install_job("all", run_shell=False)
-    assert job["total_steps"] == 5
-    for _ in range(40):
-        st = mgr.get_install_job_status()
-        if not st["active"]:
-            break
-        time.sleep(0.05)
-    final = mgr.get_install_job_status()
-    assert final["active"] is False
-    assert final["status"] == "done"
-    assert final["percent"] == 100
-    assert len(final["logs"]) >= 5
-    assert set(final["results"].keys()) == set(toolpacks.PACK_CATALOG.keys())

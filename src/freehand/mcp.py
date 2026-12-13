@@ -57,11 +57,6 @@ def expand(value: Any) -> str:
 def servers(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
     merged: dict[str, dict[str, Any]] = {}
     try:
-        from freehand.integrations import re_pack
-        merged.update(re_pack.builtin_re_mcp_servers())
-    except Exception:
-        pass
-    try:
         from freehand.integrations import nedo_bridge
         merged.update(nedo_bridge.builtin_nedo_mcp_servers())
     except Exception:

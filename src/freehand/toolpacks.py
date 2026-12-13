@@ -44,10 +44,10 @@ FEATURE_FLAGS: dict[str, dict[str, Any]] = {
         "default": False,
     },
     "android_storage_saf": {
-        "label": "Android Folder Access (SAF)",
-        "detail": "Sync a user-selected Android folder into your workspace via Storage Access Framework.",
+        "label": "Android Storage Access",
+        "detail": "Access your Android app folder and SAF-selected folders inside your workspace (on by default).",
         "phase": "Phase 3",
-        "default": False,
+        "default": True,
     },
     "android_storage_full": {
         "label": "Full Android Storage (/mnt/sdcard)",
@@ -61,21 +61,9 @@ FEATURE_FLAGS: dict[str, dict[str, Any]] = {
         "phase": "Phase 4",
         "default": False,
     },
-    "re_pack_enabled": {
-        "label": "Reverse Engineering Pack (MCP)",
-        "detail": "Enable built-in craft-anything and REA MCP servers inside the isolated sandbox.",
-        "phase": "Phase 5",
-        "default": False,
-    },
-    "re_deep_mode": {
-        "label": "Reverse Engineering Deep Mode",
-        "detail": "Allow deep binary inspection beyond Clean-Room mode (requires Reverse Engineering Pack).",
-        "phase": "Phase 5",
-        "default": False,
-    },
     "nedo_remote_gpu": {
-        "label": "NeDO Deformable Physics & GPU Bridge",
-        "detail": "On-device phone CPU XPBD cloth/soft-body solver plus optional Google Colab/cloud CUDA worker for zhojyu/nedo.",
+        "label": "NeDO (Official zhojyu/nedo)",
+        "detail": "Full unmodified zhojyu/nedo support via MCP—the AI model decides how to run or dispatch deformable physics.",
         "phase": "Phase 6",
         "default": False,
     },
@@ -102,33 +90,15 @@ PACK_CATALOG: dict[str, dict[str, Any]] = {
         "builtin": True,
         "description": "Curated Three.js, GLSL shader, physics, mobile joystick HUD, and offline glTF/HTML export skills.",
     },
-    "craft-anything": {
-        "name": "Craft Anything (ARM64 MCP)",
-        "version": "0.2.0",
-        "phase": "Phase 5",
-        "license": "MIT / Apache-2.0",
-        "estimated_size_mb": 28,
-        "requires_flag": "re_pack_enabled",
-        "description": "Static aarch64 Rust reverse-engineering engine (~320 tools) exposed over local MCP.",
-    },
-    "rea-agents": {
-        "name": "REA — Reverse Engineer Anything",
-        "version": "0.2.0",
-        "phase": "Phase 5",
-        "license": "MIT",
-        "estimated_size_mb": 35,
-        "requires_flag": "re_pack_enabled",
-        "description": "Node.js evidence-first reverse-engineering MCP server and CLI for JS, web, and Android apps.",
-    },
     "nedo-remote-bridge": {
-        "name": "NeDO Deformable Physics & GPU Bridge",
-        "version": "0.2.0",
+        "name": "NeDO (Official zhojyu/nedo)",
+        "version": "0.2.3",
         "phase": "Phase 6",
         "license": "Apache-2.0 (code) / Research weights",
-        "estimated_size_mb": 2,
+        "estimated_size_mb": 12,
         "requires_flag": "nedo_remote_gpu",
-        "builtin": True,
-        "description": "Dual-engine MCP: offline phone CPU XPBD deformable solver + optional Colab/cloud zhojyu/nedo CUDA worker.",
+        "builtin": False,
+        "description": "Unmodified upstream zhojyu/nedo repository + MCP server—the model decides how to use it.",
     },
 }
 
@@ -380,9 +350,6 @@ class ToolPackManager:
         with self._lock:
             state = self._read_state_unlocked()
             state["flags"][flag] = enabled
-            # Safety coupling: disabling re_pack_enabled also turns off re_deep_mode.
-            if flag == "re_pack_enabled" and not enabled:
-                state["flags"]["re_deep_mode"] = False
             self._write_state_unlocked(state)
             return self.snapshot()
 
@@ -452,15 +419,13 @@ class ToolPackManager:
         from freehand.runtime import advanced_terminal, mobile_sandbox
         if pid == "desktop-toolchain":
             cmd = advanced_terminal.build_toolchain_install_command()
-        elif pid == "rea-agents":
-            cmd = "npm install -g rea-agents"
-        elif pid == "craft-anything":
-            return {
-                "ok": True,
-                "pack_id": pid,
-                "message": "Reverse Engineering Pack flag enabled. Place the aarch64 craft-anything-cli binary in toolpacks/packs/craft-anything/bin/ or use REA right away.",
-                "snapshot": self.snapshot(),
-            }
+        elif pid == "nedo-remote-bridge":
+            nedo_dir = self.packs_dir / "nedo-remote-bridge" / "nedo"
+            cmd = (
+                f"mkdir -p '{nedo_dir.parent}' && "
+                f"(test -d '{nedo_dir}/.git' && git -C '{nedo_dir}' pull --ff-only || "
+                f"git clone --depth 1 https://github.com/zhojyu/nedo.git '{nedo_dir}')"
+            )
         else:
             raise ToolPackError(f"Unsupported pack installer: {pid!r}")
 
@@ -482,6 +447,8 @@ class ToolPackManager:
             proc = subprocess.run(argv, env=env, cwd=cwd, capture_output=True, text=True, timeout=180)
             out = mobile_sandbox.redact_secrets((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
             ok = proc.returncode == 0
+            if ok:
+                self._mark_pack_installed(pid)
             msg = f"{meta['name']} installed." if ok else (out[-240:] or f"Installer exited with code {proc.returncode}.")
         except Exception as exc:
             ok = False
@@ -493,6 +460,25 @@ class ToolPackManager:
             "message": msg,
             "snapshot": self.snapshot(),
         }
+
+    def _mark_pack_installed(self, pack_id: str) -> None:
+        pid = validate_pack_id(pack_id)
+        with self._lock:
+            self._ensure_dirs()
+            target_dir = self.packs_dir / pid
+            target_dir.mkdir(parents=True, exist_ok=True)
+            state = self._read_state_unlocked()
+            meta = PACK_CATALOG.get(pid, {})
+            state["installed"][pid] = {
+                "id": pid,
+                "version": str(meta.get("version") or "0.2.3"),
+                "sha256": "",
+                "enabled": True,
+                "extracted_bytes": 0,
+                "installed_at": int(time.time()),
+                "path": str(target_dir),
+            }
+            self._write_state_unlocked(state)
 
     def get_install_job_status(self) -> dict[str, Any]:
         """Return live progress, percent, current step, and streaming log tail of the active installer job."""
@@ -566,19 +552,21 @@ class ToolPackManager:
                         self._install_job["percent"] = int((idx / total) * 100)
                     continue
 
-                if pid == "craft-anything":
-                    msg = "Enabled MCP slot (ready once aarch64 binary is placed, or use REA)."
-                    _append_log(f"[{idx}/{total}] {meta['name']}: {msg}")
+                if pid == "desktop-toolchain":
+                    cmd = advanced_terminal.build_toolchain_install_command()
+                elif pid == "nedo-remote-bridge":
+                    nedo_dir = self.packs_dir / "nedo-remote-bridge" / "nedo"
+                    cmd = (
+                        f"mkdir -p '{nedo_dir.parent}' && "
+                        f"(test -d '{nedo_dir}/.git' && git -C '{nedo_dir}' pull --ff-only || "
+                        f"git clone --depth 1 https://github.com/zhojyu/nedo.git '{nedo_dir}')"
+                    )
+                else:
+                    msg = f"Unsupported pack: {pid}"
+                    _append_log(f"[{idx}/{total}] {msg}")
                     with self._job_lock:
-                        self._install_job["results"][pid] = {"ok": True, "message": msg}
-                        self._install_job["percent"] = int((idx / total) * 100)
+                        self._install_job["results"][pid] = {"ok": False, "message": msg}
                     continue
-
-                cmd = (
-                    advanced_terminal.build_toolchain_install_command()
-                    if pid == "desktop-toolchain"
-                    else "npm install -g rea-agents"
-                )
                 _append_log(f"[{idx}/{total}] Installing {meta['name']}…")
                 _append_log(f"$ {cmd}")
                 if not run_shell:
@@ -611,6 +599,8 @@ class ToolPackManager:
                             self._install_job["percent"] = max(self._install_job["percent"], base_pct + bump)
                     rc = proc.wait(timeout=180)
                     ok = rc == 0
+                    if ok:
+                        self._mark_pack_installed(pid)
                     msg = f"{meta['name']} installed." if ok else f"Exited with code {rc}"
                 except Exception as exc:
                     ok = False
@@ -732,6 +722,8 @@ class ToolPackManager:
                 rec = state["installed"].get(pid)
                 on_disk = (self.packs_dir / pid).is_dir()
                 installed = bool(rec) and on_disk
+                if not installed and pid == "nedo-remote-bridge" and (self.packs_dir / pid / "nedo" / ".git").is_dir():
+                    installed = True
                 enabled = bool(rec.get("enabled")) if installed else False
                 packs_list.append({
                     "id": pid,

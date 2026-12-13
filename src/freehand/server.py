@@ -967,9 +967,6 @@ class Handler(BaseHTTPRequestHandler):
                         loaded.append({"name": meta.get("name") or f.parent.name,
                                        "description": " ".join((meta.get("description") or "").split())[:300]})
             self.json({"enabled": enabled, "skills": loaded, "tools": ["freehand.tools.mesh3d"] if enabled else []})
-        elif parts == ["api", "re-pack", "status"]:
-            from freehand.integrations import re_pack
-            self.json(re_pack.re_pack_status(hub.toolpacks.root))
         elif parts == ["api", "nedo", "status"]:
             from freehand.integrations import nedo_bridge
             self.json(nedo_bridge.nedo_status(hub.toolpacks.root))
@@ -1072,9 +1069,21 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 cfg = c.agent.cfg.copy()
                 self.json(ui.models_reply(cfg))
-            except Exception as exc:  # noqa: BLE001  (no key, no network, a service without a model list)
-                code, message = connections.discovery_error(exc)
-                raise ApiError(502, message, code="discovery_" + code) from None
+            except Exception:  # noqa: BLE001  (stale session cfg/key — fall back to fresh active connection)
+                try:
+                    fresh_cfg = session.new_config(c.cwd or hub.cwd, interactive=True)
+                    reply = ui.models_reply(fresh_cfg)
+                    cur_model = c.agent.cfg.model
+                    if cur_model and cur_model not in reply.get("models", []):
+                        reply["models"] = [cur_model, *reply.get("models", [])]
+                    self.json(reply)
+                except Exception as exc2:  # noqa: BLE001  (offline or provider with no /models endpoint)
+                    cur_model = getattr(c.agent.cfg, "model", "") or ""
+                    if cur_model:
+                        self.json({"models": [cur_model], "current": cur_model, "efforts": {}, "fallback": True})
+                    else:
+                        code, message = connections.discovery_error(exc2)
+                        raise ApiError(502, message, code="discovery_" + code) from None
         elif len(parts) == 4 and parts[:2] == ["api", "sessions"] and parts[3] == "events":
             raw_after = self.headers.get("Last-Event-ID") or query.get("after")
             after = int(raw_after) if raw_after and raw_after.isdigit() else None

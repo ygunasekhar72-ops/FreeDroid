@@ -152,8 +152,14 @@ def nedo_status(toolpacks_root: Path | str | None = None) -> dict[str, Any]:
     with _LOCK:
         cfg = _read_config_unlocked(toolpacks_root)
     worker_url = cfg["worker_url"]
+    root = Path(toolpacks_root) if toolpacks_root is not None else toolpacks.default_toolpacks_root()
+    official_repo_dir = root / "packs" / "nedo-remote-bridge" / "nedo"
+    official_installed = (official_repo_dir / ".git").is_dir() or (official_repo_dir / "infer.py").is_file()
     return {
         "enabled": enabled,
+        "official_repo_url": "https://github.com/zhojyu/nedo",
+        "official_repo_installed": official_installed,
+        "official_repo_path": str(official_repo_dir) if official_installed else "",
         "local_cpu_solver_ready": True,
         "local_engine": "freedroid-xpbd-cpu",
         "remote_worker_configured": bool(worker_url),

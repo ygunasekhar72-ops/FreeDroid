@@ -26,7 +26,7 @@
 
 <p>
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">
-    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.2.2-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
+    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.2.3-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
   </a>
 </p>
 
@@ -99,7 +99,6 @@ Every v0.2.0 capability lives under **Settings → Extensions** and defaults to 
 | **Advanced Terminal Mode** | Desktop-level Alpine PRoot `/bin/bash`, toolpack PATH binds, 300s default command timeout, and 256 KB PTY paste support. |
 | **Android Shared Storage** | Permission-gated SAF `/mnt/android` and opt-in `MANAGE_EXTERNAL_STORAGE` `/mnt/sdcard` mounts with hard blocks on `/data/data/`, `shared_prefs`, `keystore`, and `auth.json`. |
 | **3D & Game Builder Skills** | 3 built-in 3D/game `SKILL.md` playbooks plus a pure-Python `freehand.tools.mesh3d` binary `.glb` / `.obj` generator. |
-| **Reverse Engineering MCP Pack** | Built-in Clean-Room default stdio MCP integration for `craft-anything` and `rea` (with opt-in Deep Mode). |
 | **Dual-Engine NeDO Physics** | 100% offline on-device phone CPU XPBD cloth/flag/cape simulator (`simulation.json` + `.glb`) plus an optional HTTPS worker bridge to run full `zhojyu/nedo` CUDA jobs on a free Google Colab T4 GPU from your phone browser. |
 
 
@@ -123,7 +122,7 @@ Read the full threat model in **[SECURITY.md](SECURITY.md)**.
 
 ## Install FreeDroid APK on Android
 
-1. Download the latest signed **`FreeDroid-v0.2.2-release.apk`** (`arm64-v8a`, ~19.6 MB) from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**.
+1. Download the latest signed **`FreeDroid-v0.2.3-release.apk`** (`arm64-v8a`, ~19.6 MB) from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**.
 2. Open the APK on your Android phone (Android 10+ / `arm64-v8a`) and allow installation from your browser or Files app.
 3. Launch **FreeDroid**, add your preferred AI provider (**ChatGPT / OpenAI**, **Anthropic Claude**, **Google Gemini**, **GitHub Copilot**, or any **Custom OpenAI-compatible endpoint**), and start building directly on your phone.
 

@@ -3344,7 +3344,7 @@ function welcome(still = false) {
       extNotice.remove();
     });
     topRow.append(dismissBtn);
-    const desc = el("p", "", "Unlock Advanced Terminal, Android Storage, 3D & Game Builder, Reverse Engineering MCP, and Offline Cloth Physics.");
+    const desc = el("p", "", "Unlock Advanced Terminal, Android Storage, 3D & Game Builder, and Official NeDO Physics.");
     desc.style.cssText = "margin:0 0 10px 0;font-size:12.5px;opacity:.82;line-height:1.4;";
     const actions = el("div");
     actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
@@ -4441,7 +4441,7 @@ function prefetchModels() {
   const loading = fetchModels()
     .then((got) => {
       if (!current()) return;
-      if (got.models_scope && got.models_scope !== scope) {
+      if (!view.session && scope && got.models_scope && got.models_scope !== scope) {
         loadOverview().catch(() => {});              // the default connection changed while discovery was in flight
         return;
       }
@@ -5417,7 +5417,7 @@ const showContext = guard(async () => {
 });
 
 // ---- settings -----------------------------------------------------------------------------------------------------
-const TABS = [["defaults", "General"], ["appearance", "Appearance"], ["shortcuts", "Shortcuts"],
+const TABS = [["defaults", "General"], ["appearance", "Appearance"],
               ["account", "Models"], ["context", "Context"], ["mcp", "MCP servers"], ["skills", "Skills"], ["extensions", "Extensions"],
               ["usage", "Usage"], ["workspaces", "Workspaces"], ["trash", "Trash"], ["about", "About"]];
 const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: "FreeDroid" };
@@ -5425,7 +5425,6 @@ const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: "FreeDroid" };
 const SETTINGS_HEADS = {
   defaults: ["General", "How conversations behave, and when FreeDroid asks for your attention."],
   appearance: ["Appearance", "Theme, type and spacing. The theme follows you to every window."],
-  shortcuts: ["Shortcuts", "Keys for what you do most. Choose one and press the new keys."],
   account: ["Models", "The model new conversations use, and how FreeDroid reaches it. Open conversations keep theirs."],
   context: ["Context", "What happens when a long conversation outgrows the model's context window."],
   mcp: ["MCP servers", "Tools from MCP servers. The model reaches them from bash with freehand mcp."],
@@ -5437,7 +5436,7 @@ const SETTINGS_HEADS = {
   about: ["About", ""],
 };
 // the pages the workbench draws (its panels), in the one settings window rather than in a second one of their own
-const WORKBENCH_TABS = { context: "compaction", appearance: "appearance", shortcuts: "shortcuts",
+const WORKBENCH_TABS = { context: "compaction", appearance: "appearance", 
   usage: "usage", workspaces: "workspaces", trash: "trash" };
 
 // an option with a glyph shows only the glyph; its words stay in the button, for a screen reader and a tooltip
@@ -5808,65 +5807,77 @@ async function openSettings(tab = null, adding = null) {
       },
       extensions() {
         const boxWrap = el("div", "extensions-pane");
-        boxWrap.append(el("p", "lede", "Loading tool packs…"));
+        boxWrap.append(el("p", "lede", "Loading extensions…"));
         pane.append(boxWrap);
+
+        let pollTimer = null;
+        let currentSnap = null;
+        const liveWrap = el("div", "live-installer-wrap");
+
+        const renderLiveJob = (job) => {
+          if (!alive() || pane.dataset.tab !== "extensions") {
+            if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+            return;
+          }
+          if (!job || job.status === "idle") { liveWrap.replaceChildren(); return; }
+          const panel = el("div", "live-installer-card");
+          panel.style.cssText = "margin:0 0 12px 0;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.05));";
+          const hdr = el("div");
+          hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;";
+          const stepTxt = job.total_steps ? ` (${job.step}/${job.total_steps})` : "";
+          const stateLabel = job.active ? `Installing ${job.current_label || ""}${stepTxt}` : (job.status === "done" ? "Installation complete ✓" : "Finished with notices");
+          hdr.append(el("b", "", stateLabel), el("span", "mono", `${job.percent ?? 0}%`));
+          const track = el("div");
+          track.style.cssText = "width:100%;height:7px;border-radius:99px;background:rgba(128,128,128,.2);overflow:hidden;margin-bottom:8px;";
+          const fill = el("div");
+          fill.style.cssText = `height:100%;width:${Math.max(2, Math.min(100, job.percent ?? 0))}%;background:var(--accent, #6333ff);transition:width .25s ease;`;
+          track.append(fill);
+          const logBox = el("pre", "mono");
+          logBox.style.cssText = "margin:0;padding:8px 10px;max-height:130px;overflow:auto;font-size:11px;line-height:1.45;border-radius:10px;background:rgba(0,0,0,.06);white-space:pre-wrap;word-break:break-word;";
+          logBox.textContent = (job.logs || []).slice(-16).join("\n") || "Preparing…";
+          panel.append(hdr, track, logBox);
+          liveWrap.replaceChildren(panel);
+          logBox.scrollTop = logBox.scrollHeight;
+          if (job.active) {
+            if (pollTimer) clearTimeout(pollTimer);
+            pollTimer = setTimeout(() => {
+              api("/api/toolpacks/install/status").then((nextJob) => {
+                renderLiveJob(nextJob);
+                if (!nextJob.active && nextJob.snapshot) {
+                  toast(nextJob.status === "done" ? "Installation complete ✓" : "Setup finished (check log)");
+                  renderPacks(nextJob.snapshot);
+                }
+              }).catch(() => {});
+            }, 650);
+          }
+        };
+
+        const startInstall = async (packId) => {
+          try {
+            const job = await api("/api/toolpacks/install", { id: packId, async: true });
+            renderLiveJob(job);
+          } catch (err) { toast(err.message); }
+        };
+
         const renderPacks = (snap) => {
           if (!alive() || pane.dataset.tab !== "extensions") return;
+          currentSnap = snap;
           boxWrap.replaceChildren();
-          let pollTimer = null;
-          const liveWrap = el("div", "live-installer-wrap");
-          const renderLiveJob = (job) => {
-            if (!alive() || pane.dataset.tab !== "extensions") {
-              if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-              return;
-            }
-            if (!job || job.status === "idle") { liveWrap.replaceChildren(); return; }
-            const panel = el("div", "live-installer-card");
-            panel.style.cssText = "margin:10px 0 14px 0;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.05));";
-            const hdr = el("div");
-            hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;";
-            const stepTxt = job.total_steps ? ` (${job.step}/${job.total_steps})` : "";
-            const stateLabel = job.active ? `Installing ${job.current_label || ""}${stepTxt}` : (job.status === "done" ? "Installation complete" : "Finished with notices");
-            hdr.append(el("b", "", stateLabel), el("span", "mono", `${job.percent ?? 0}%`));
-            const track = el("div");
-            track.style.cssText = "width:100%;height:7px;border-radius:99px;background:rgba(128,128,128,.2);overflow:hidden;margin-bottom:8px;";
-            const fill = el("div");
-            fill.style.cssText = `height:100%;width:${Math.max(2, Math.min(100, job.percent ?? 0))}%;background:var(--accent, #6333ff);transition:width .25s ease;`;
-            track.append(fill);
-            const logBox = el("pre", "mono");
-            logBox.style.cssText = "margin:0;padding:8px 10px;max-height:140px;overflow:auto;font-size:11px;line-height:1.45;border-radius:10px;background:rgba(0,0,0,.06);white-space:pre-wrap;word-break:break-word;";
-            logBox.textContent = (job.logs || []).slice(-18).join("\n") || "Preparing…";
-            panel.append(hdr, track, logBox);
-            liveWrap.replaceChildren(panel);
-            logBox.scrollTop = logBox.scrollHeight;
-            if (job.active) {
-              if (pollTimer) clearTimeout(pollTimer);
-              pollTimer = setTimeout(() => {
-                api("/api/toolpacks/install/status").then((nextJob) => {
-                  renderLiveJob(nextJob);
-                  if (!nextJob.active && nextJob.snapshot) {
-                    toast(nextJob.status === "done" ? "Installation complete" : "Setup finished (check log)");
-                    renderPacks(nextJob.snapshot);
-                  }
-                }).catch(() => {});
-              }, 750);
-            }
-          };
-          const startInstall = async (packId) => {
-            try {
-              const job = await api("/api/toolpacks/install", { id: packId, async: true });
-              renderLiveJob(job);
-            } catch (err) { toast(err.message); }
-          };
 
+          const packByFlag = {};
+          for (const p of snap.packs || []) {
+            if (p.requires_flag) packByFlag[p.requires_flag] = p;
+          }
+
+          // 1. Compact Quick Setup Bar
           const activeCount = snap.summary?.flags_enabled ?? 0;
           const totalCount = snap.summary?.flags_total ?? (snap.flags || []).length;
+          const allPacksReady = (snap.packs || []).every((p) => p.installed || p.status === "builtin_active");
           const quickCard = el("div", "quick-setup-card");
-          quickCard.style.cssText = "margin:4px 0 14px 0;padding:14px;border:1px solid var(--line, rgba(128,128,128,.26));border-radius:14px;";
-          const qTitle = el("b", "", "Quick Setup");
-          qTitle.style.cssText = "display:block;font-size:14.5px;margin-bottom:3px;";
-          const qSub = el("div", "", `${activeCount}/${totalCount} extensions active · Enable or install everything in one tap.`);
-          qSub.style.cssText = "font-size:12.5px;opacity:.75;margin-bottom:10px;";
+          quickCard.style.cssText = "margin:0 0 12px 0;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.24));border-radius:14px;";
+          const qTop = el("div");
+          qTop.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;";
+          qTop.append(el("b", "", "Quick Setup"), el("span", "pill", `${activeCount}/${totalCount} active`));
           const qBtns = el("div");
           qBtns.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
           const actAllBtn = el("button", "btn", "Activate All");
@@ -5880,8 +5891,9 @@ async function openSettings(tab = null, adding = null) {
               renderPacks(updated);
             } catch (err) { toast(err.message); actAllBtn.disabled = false; }
           });
-          const instAllBtn = el("button", "btn", "Install All");
+          const instAllBtn = el("button", "btn", allPacksReady ? "All Installed ✓" : "Install All");
           instAllBtn.type = "button";
+          instAllBtn.disabled = allPacksReady;
           instAllBtn.addEventListener("click", () => startInstall("all"));
           const resetBtn = el("button", "btn", "Reset Off");
           resetBtn.type = "button";
@@ -5895,105 +5907,130 @@ async function openSettings(tab = null, adding = null) {
             } catch (err) { toast(err.message); resetBtn.disabled = false; }
           });
           qBtns.append(actAllBtn, instAllBtn, resetBtn);
-          quickCard.append(qTitle, qSub, qBtns);
+          quickCard.append(qTop, qBtns);
           boxWrap.append(quickCard, liveWrap);
-          api("/api/toolpacks/install/status").then((job) => {
-            if (job && (job.active || (job.logs && job.logs.length))) renderLiveJob(job);
-          }).catch(() => {});
 
-          boxWrap.append(el("h3", "", "Capabilities"));
+          // 2. Unified Extension Cards (1 clean card per capability: toggle + live status + action)
+          const listWrap = el("div", "ext-unified-list");
+          listWrap.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+          boxWrap.append(listWrap);
+
           for (const f of snap.flags || []) {
+            const pack = packByFlag[f.id] || null;
+            const row = el("div", "ext-item-card");
+            row.style.cssText = "padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.22));border-radius:14px;";
+
+            const head = el("div");
+            head.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:10px;";
+            const titleWrap = el("div");
+            titleWrap.style.cssText = "min-width:0;flex:1;";
+            const titleEl = el("b", "", f.label);
+            titleEl.style.cssText = "display:block;font-size:14px;";
+            const descEl = el("div", "", f.detail);
+            descEl.style.cssText = "font-size:12px;opacity:.75;margin-top:2px;line-height:1.35;";
+            titleWrap.append(titleEl, descEl);
+
             const sw = toggle(f.enabled, async (next) => {
               sw.disabled = true;
               try {
                 const updated = await api("/api/toolpacks/flag", { flag: f.id, enabled: next });
                 renderPacks(updated);
-              } catch (err) {
-                toast(err.message);
-                renderPacks(snap);
-              }
+              } catch (err) { toast(err.message); renderPacks(snap); }
             }, f.label);
-            boxWrap.append(card(f.label, f.detail, sw));
-          }
-          if (snap.flag_values?.advanced_terminal) {
-            const tcWrap = el("div", "toolchain-status");
-            boxWrap.append(tcWrap);
-            api("/api/terminal/status").then((st) => {
-              if (!alive() || pane.dataset.tab !== "extensions") return;
-              const summary = `${st.available_count}/${st.total_probed} desktop tools detected · shell: ${st.preferred_shell} · timeout: ${st.default_timeout_s}s`;
-              const copyBtn = el("button", "btn", "Copy install cmd");
-              copyBtn.type = "button";
-              copyBtn.addEventListener("click", () => copy(st.install_command, "apk install command copied"));
-              tcWrap.replaceChildren(card("Advanced Terminal Status", summary, copyBtn));
-            }).catch(() => {});
-          }
-          if (snap.flag_values?.android_storage_saf || snap.flag_values?.android_storage_full) {
-            const stWrap = el("div", "storage-status");
-            boxWrap.append(stWrap);
-            api("/api/storage/status").then((st) => {
-              if (!alive() || pane.dataset.tab !== "extensions") return;
-              const mounts = (st.active_mounts || []).map((m) => m.guest).join(", ") || "none mounted yet";
-              const permTxt = st.permission_granted ? "Granted" : "Not granted";
-              const note = st.warnings?.length ? ` · ${st.warnings[0]}` : "";
-              const detail = `Active mounts: ${mounts} · All-Files permission: ${permTxt}${note}`;
-              const controls = [];
-              if (st.full_enabled && !st.permission_granted && window.AndroidFreehand?.requestStoragePermission) {
-                const grantBtn = el("button", "btn", "Grant permission");
-                grantBtn.type = "button";
-                grantBtn.addEventListener("click", () => window.AndroidFreehand.requestStoragePermission());
-                controls.push(grantBtn);
+            head.append(titleWrap, sw);
+
+            const footer = el("div");
+            footer.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--line, rgba(128,128,128,.12));";
+            const statusSpan = el("span", "", f.enabled ? "Active" : "Off");
+            statusSpan.style.cssText = "font-size:11.5px;opacity:.75;";
+            const actWrap = el("div");
+            actWrap.style.cssText = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
+
+            if (pack) {
+              if (pack.installed) {
+                actWrap.append(el("span", "pill", "Installed ✓"));
+                const rm = el("button", "btn danger", "Uninstall");
+                rm.type = "button";
+                rm.style.cssText = "font-size:11.5px;padding:4px 9px;";
+                rm.addEventListener("click", async () => {
+                  rm.disabled = true;
+                  try {
+                    const updated = await api("/api/toolpacks/action", { id: pack.id, action: "uninstall" });
+                    renderPacks(updated);
+                  } catch (err) { toast(err.message); rm.disabled = false; }
+                });
+                actWrap.append(rm);
+              } else if (pack.status === "builtin_active") {
+                actWrap.append(el("span", "pill", "Built-in · Active"));
+              } else if (pack.builtin) {
+                actWrap.append(el("span", "pill", "Built-in"));
+              } else {
+                const instBtn = el("button", "btn", `Install (~${pack.estimated_size_mb} MB)`);
+                instBtn.type = "button";
+                instBtn.style.cssText = "font-size:11.5px;padding:4px 10px;";
+                instBtn.addEventListener("click", () => startInstall(pack.id));
+                actWrap.append(instBtn);
               }
-              stWrap.replaceChildren(card("Android Storage Status", detail, ...controls));
-            }).catch(() => {});
+            }
+
+            footer.append(statusSpan, actWrap);
+            row.append(head, footer);
+            listWrap.append(row);
+
+            // Live contextual status enrichment (non-blocking, updates in-place)
+            if (f.id === "advanced_terminal" && f.enabled) {
+              api("/api/terminal/status").then((st) => {
+                if (!alive() || pane.dataset.tab !== "extensions") return;
+                statusSpan.textContent = `${st.available_count}/${st.total_probed} tools · ${st.preferred_shell} · ${st.default_timeout_s}s`;
+              }).catch(() => {});
+            } else if ((f.id === "android_storage_saf" || f.id === "android_storage_full") && f.enabled) {
+              api("/api/storage/status").then((st) => {
+                if (!alive() || pane.dataset.tab !== "extensions") return;
+                const mounts = (st.active_mounts || []).map((m) => m.guest).join(", ") || "ready";
+                statusSpan.textContent = f.id === "android_storage_full"
+                  ? (st.permission_granted ? `Mounted: ${mounts}` : "Needs All-Files permission")
+                  : `Mounts: ${mounts}`;
+                if (f.id === "android_storage_full" && !st.permission_granted && window.AndroidFreehand?.requestStoragePermission) {
+                  const gBtn = el("button", "btn", "Grant permission");
+                  gBtn.type = "button";
+                  gBtn.style.cssText = "font-size:11.5px;padding:4px 10px;";
+                  gBtn.addEventListener("click", () => window.AndroidFreehand.requestStoragePermission());
+                  actWrap.append(gBtn);
+                }
+              }).catch(() => {});
+            } else if (f.id === "skills_3d_game" && f.enabled) {
+              api("/api/skills/builtin").then((bs) => {
+                if (!alive() || pane.dataset.tab !== "extensions") return;
+                statusSpan.textContent = `${(bs.skills || []).length} built-in 3D skills + mesh3d active`;
+              }).catch(() => {});
+            } else if (f.id === "nedo_remote_gpu" && f.enabled) {
+              api("/api/nedo/status").then((ns) => {
+                if (!alive() || pane.dataset.tab !== "extensions") return;
+                const repoTxt = ns.official_repo_installed ? "Official zhojyu/nedo ready" : "MCP active";
+                const gpuTxt = ns.remote_worker_configured ? `GPU: ${ns.remote_worker_url}` : "Model auto-select";
+                statusSpan.textContent = `${repoTxt} · ${gpuTxt}`;
+                const setBtn = el("button", "btn", ns.remote_worker_configured ? "GPU URL" : "Set GPU URL");
+                setBtn.type = "button";
+                setBtn.style.cssText = "font-size:11.5px;padding:4px 10px;";
+                setBtn.addEventListener("click", async () => {
+                  const next = window.prompt("Optional HTTPS worker URL for remote CUDA GPU (leave blank for local/auto):", ns.remote_worker_url || "");
+                  if (next === null) return;
+                  try {
+                    await api("/api/nedo/worker", next.trim() ? { url: next.trim() } : { clear: true });
+                    toast(next.trim() ? "Remote GPU URL saved" : "Cleared remote GPU URL");
+                    renderPacks(currentSnap);
+                  } catch (err) { toast(err.message); }
+                });
+                actWrap.append(setBtn);
+              }).catch(() => {});
+            }
           }
-          if (snap.flag_values?.skills_3d_game) {
-            const skWrap = el("div", "skills3d-status");
-            boxWrap.append(skWrap);
-            api("/api/skills/builtin").then((bs) => {
-              if (!alive() || pane.dataset.tab !== "extensions") return;
-              const names = (bs.skills || []).map((s) => s.name).join(", ") || "none";
-              skWrap.replaceChildren(card("3D & Game Skills Active", `Loaded skills: ${names} · Tool: python3 -m freehand.tools.mesh3d`));
-            }).catch(() => {});
-          }
-          if (snap.flag_values?.re_pack_enabled) {
-            const reWrap = el("div", "repack-status");
-            boxWrap.append(reWrap);
-            api("/api/re-pack/status").then((rs) => {
-              if (!alive() || pane.dataset.tab !== "extensions") return;
-              const ca = rs.servers?.["craft-anything"]?.ready ? "ready" : "not installed";
-              const ra = rs.servers?.rea?.ready ? "ready" : "needs Node/npx";
-              const detail = `Mode: ${rs.mode} · craft-anything: ${ca} · rea: ${ra}`;
-              const copyBtn = el("button", "btn", "Copy REA install");
-              copyBtn.type = "button";
-              copyBtn.addEventListener("click", () => copy(rs.servers?.rea?.install_hint || "", "REA install command copied"));
-              reWrap.replaceChildren(card("Reverse Engineering MCP Status", detail, copyBtn));
-            }).catch(() => {});
-          }
-          if (snap.flag_values?.nedo_remote_gpu) {
-            const ndWrap = el("div", "nedo-status");
-            boxWrap.append(ndWrap);
-            api("/api/nedo/status").then((ns) => {
-              if (!alive() || pane.dataset.tab !== "extensions") return;
-              const remote = ns.remote_worker_configured ? ns.remote_worker_url : "none (using phone CPU)";
-              const detail = `On-device XPBD solver: Ready · Remote GPU worker: ${remote}`;
-              const setBtn = el("button", "btn", ns.remote_worker_configured ? "Change GPU URL" : "Set Colab/GPU URL");
-              setBtn.type = "button";
-              setBtn.addEventListener("click", async () => {
-                const next = window.prompt("Optional HTTPS worker URL (e.g. Google Colab T4 tunnel). Leave blank to use phone CPU only:", ns.remote_worker_url || "");
-                if (next === null) return;
-                try {
-                  await api("/api/nedo/worker", next.trim() ? { url: next.trim() } : { clear: true });
-                  toast(next.trim() ? "Remote GPU worker saved" : "Cleared remote worker (phone CPU mode)");
-                  renderPacks(snap);
-                } catch (err) { toast(err.message); }
-              });
-              ndWrap.replaceChildren(card("NeDO Deformable Physics Status", detail, setBtn));
-            }).catch(() => {});
-          }
+
+          // 3. Compact Storage Offload Footer Card
           if (snap.storage) {
             const st = snap.storage;
-            const locName = st.location === "shared" ? "Mobile Shared Storage (/mnt/sdcard/FreeDroid/toolpacks)" : "App Storage";
-            const stDetail = `${st.disk_free_gb} GB free on device · Projects stay in FreeDroid · Tool Packs: ${locName}${st.overflow_recommended ? " · Low space: offload recommended" : ""}`;
+            const locName = st.location === "shared" ? "Mobile Shared Storage" : "App Storage";
+            const stDetail = `${st.disk_free_gb} GB free on device · Projects stay in app · Packs: ${locName}`;
             const switchLoc = el("button", "btn", st.location === "shared" ? "Use App Storage" : "Offload to Mobile Storage");
             switchLoc.type = "button";
             switchLoc.addEventListener("click", async () => {
@@ -6001,61 +6038,20 @@ async function openSettings(tab = null, adding = null) {
               try {
                 const nextLoc = st.location === "shared" ? "app" : "shared";
                 const updated = await api("/api/toolpacks/storage", { location: nextLoc });
-                toast(nextLoc === "shared" ? "Tool Packs set to Mobile Shared Storage (projects stay in app)" : "Tool Packs set to App Storage");
+                toast(nextLoc === "shared" ? "Packs set to Mobile Shared Storage" : "Packs set to App Storage");
                 renderPacks(updated);
               } catch (err) { toast(err.message); switchLoc.disabled = false; }
             });
             boxWrap.append(card("Tool Pack Storage & Offload", stDetail, switchLoc));
           }
-          boxWrap.append(el("h3", "", "Tool Packs (Built-In & Downloadable)"));
-          for (const p of snap.packs || []) {
-            const statusText = p.status === "enabled" ? "Enabled"
-              : (p.status === "disabled" ? "Disabled"
-                : (p.status === "builtin_active" ? "Built-in · Active"
-                  : (p.status === "builtin" ? "Built-in" : "Not installed")));
-            const meta = `${p.description} (~${p.estimated_size_mb} MB · ${p.license} · ${statusText})`;
-            const controls = [];
-            if (p.installed) {
-              const sw = toggle(p.enabled, async (next) => {
-                sw.disabled = true;
-                try {
-                  const updated = await api("/api/toolpacks/action", { id: p.id, action: next ? "enable" : "disable" });
-                  renderPacks(updated);
-                } catch (err) { toast(err.message); renderPacks(snap); }
-              }, p.name);
-              const rm = el("button", "btn danger", "Uninstall");
-              rm.type = "button";
-              rm.addEventListener("click", async () => {
-                rm.disabled = true;
-                try {
-                  const updated = await api("/api/toolpacks/action", { id: p.id, action: "uninstall" });
-                  renderPacks(updated);
-                } catch (err) { toast(err.message); rm.disabled = false; }
-              });
-              controls.push(sw, rm);
-            } else if (p.status === "builtin_active") {
-              controls.push(el("span", "pill", "Built-in · Active"));
-            } else {
-              const instBtn = el("button", "btn", p.builtin ? "Activate" : "Install");
-              instBtn.type = "button";
-              instBtn.addEventListener("click", async () => {
-                if (p.builtin) {
-                  instBtn.disabled = true;
-                  try {
-                    const res = await api("/api/toolpacks/install", { id: p.id });
-                    toast(res.message || `${p.name} active`);
-                    if (res.snapshot) renderPacks(res.snapshot);
-                  } catch (err) { toast(err.message); renderPacks(snap); }
-                } else {
-                  startInstall(p.id);
-                }
-              });
-              controls.push(instBtn);
-            }
-            boxWrap.append(card(p.name, meta, ...controls));
-          }
         };
-        api("/api/toolpacks").then(renderPacks).catch((err) => {
+
+        api("/api/toolpacks").then((snap) => {
+          renderPacks(snap);
+          api("/api/toolpacks/install/status").then((job) => {
+            if (job && (job.active || (job.logs && job.logs.length))) renderLiveJob(job);
+          }).catch(() => {});
+        }).catch((err) => {
           if (alive() && pane.dataset.tab === "extensions") {
             boxWrap.replaceChildren(el("p", "lede", err.message || "Could not load extensions."));
           }

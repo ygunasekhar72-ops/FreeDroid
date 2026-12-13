@@ -40,10 +40,11 @@ def _make_tar_gz(path: Path, entries: dict[str, bytes]) -> str:
 def test_defaults_all_flags_off_and_no_packs_installed(tmp_path: Path):
     mgr = toolpacks.ToolPackManager(tmp_path / "toolpacks")
     snap = mgr.snapshot()
-    assert snap["summary"]["flags_enabled"] == 0
+    assert snap["summary"]["flags_enabled"] == 1  # android_storage_saf is On by default
     assert snap["summary"]["packs_installed"] == 0
     assert snap["summary"]["packs_enabled"] == 0
-    assert all(v is False for v in snap["flag_values"].values())
+    assert snap["flag_values"]["android_storage_saf"] is True
+    assert all(v is False for k, v in snap["flag_values"].items() if k != "android_storage_saf")
     assert len(snap["flags"]) == len(toolpacks.FEATURE_FLAGS)
     assert len(snap["packs"]) == len(toolpacks.PACK_CATALOG)
 
@@ -52,20 +53,18 @@ def test_flag_toggle_persistence_and_safety_coupling(tmp_path: Path):
     root = tmp_path / "toolpacks"
     mgr = toolpacks.ToolPackManager(root)
 
-    mgr.set_flag("re_pack_enabled", True)
-    mgr.set_flag("re_deep_mode", True)
-    assert mgr.get_flag("re_pack_enabled") is True
-    assert mgr.get_flag("re_deep_mode") is True
+    mgr.set_flag("advanced_terminal", True)
+    mgr.set_flag("skills_3d_game", True)
+    assert mgr.get_flag("advanced_terminal") is True
+    assert mgr.get_flag("skills_3d_game") is True
 
-    # Disabling re_pack_enabled must automatically turn off re_deep_mode
-    mgr.set_flag("re_pack_enabled", False)
-    assert mgr.get_flag("re_pack_enabled") is False
-    assert mgr.get_flag("re_deep_mode") is False
+    mgr.set_flag("advanced_terminal", False)
+    assert mgr.get_flag("advanced_terminal") is False
 
     # Re-open fresh manager to verify atomic persistence
     mgr2 = toolpacks.ToolPackManager(root)
-    assert mgr2.get_flag("re_pack_enabled") is False
-    assert mgr2.get_flag("re_deep_mode") is False
+    assert mgr2.get_flag("advanced_terminal") is False
+    assert mgr2.get_flag("skills_3d_game") is True
 
     with pytest.raises(toolpacks.ToolPackError):
         mgr.set_flag("nonexistent_flag", True)
@@ -125,32 +124,32 @@ def test_full_install_enable_disable_uninstall_lifecycle(tmp_path: Path):
     tar_path = tmp_path / "craft.tar.gz"
     digest = _make_tar_gz(tar_path, {"bin/run.sh": b"#!/bin/sh\necho ok\n", "README.md": b"# Pack\n"})
 
-    snap = mgr.install_local_archive("craft-anything", tar_path, digest, version="0.2.0")
-    pack = next(p for p in snap["packs"] if p["id"] == "craft-anything")
+    snap = mgr.install_local_archive("desktop-toolchain", tar_path, digest, version="0.2.0")
+    pack = next(p for p in snap["packs"] if p["id"] == "desktop-toolchain")
     assert pack["installed"] is True
     assert pack["enabled"] is True
     assert pack["status"] == "enabled"
     assert pack["sha256"] == digest
-    assert (mgr.packs_dir / "craft-anything" / "bin" / "run.sh").is_file()
+    assert (mgr.packs_dir / "desktop-toolchain" / "bin" / "run.sh").is_file()
 
     # Disable
-    snap = mgr.set_pack_enabled("craft-anything", False)
-    pack = next(p for p in snap["packs"] if p["id"] == "craft-anything")
+    snap = mgr.set_pack_enabled("desktop-toolchain", False)
+    pack = next(p for p in snap["packs"] if p["id"] == "desktop-toolchain")
     assert pack["installed"] is True
     assert pack["enabled"] is False
     assert pack["status"] == "disabled"
 
     # Re-enable
-    snap = mgr.set_pack_enabled("craft-anything", True)
-    pack = next(p for p in snap["packs"] if p["id"] == "craft-anything")
+    snap = mgr.set_pack_enabled("desktop-toolchain", True)
+    pack = next(p for p in snap["packs"] if p["id"] == "desktop-toolchain")
     assert pack["enabled"] is True
 
     # Uninstall cleanly removes files and registry record
-    snap = mgr.uninstall_pack("craft-anything")
-    pack = next(p for p in snap["packs"] if p["id"] == "craft-anything")
+    snap = mgr.uninstall_pack("desktop-toolchain")
+    pack = next(p for p in snap["packs"] if p["id"] == "desktop-toolchain")
     assert pack["installed"] is False
     assert pack["status"] == "not_installed"
-    assert not (mgr.packs_dir / "craft-anything").exists()
+    assert not (mgr.packs_dir / "desktop-toolchain").exists()
 
 
 def test_http_api_toolpacks_endpoints_and_zero_key_exposure(tmp_path: Path, monkeypatch):
@@ -187,7 +186,7 @@ def test_http_api_toolpacks_endpoints_and_zero_key_exposure(tmp_path: Path, monk
             raw = resp.read().decode("utf-8")
             assert secret_sentinel not in raw
             snap = json.loads(raw)
-            assert snap["summary"]["flags_enabled"] == 0
+            assert snap["summary"]["flags_enabled"] == 1  # android_storage_saf is On by default
 
         # POST /api/toolpacks/flag
         req = urllib.request.Request(
@@ -200,7 +199,7 @@ def test_http_api_toolpacks_endpoints_and_zero_key_exposure(tmp_path: Path, monk
             assert resp.status == 200
             snap2 = json.loads(resp.read().decode("utf-8"))
             assert snap2["flag_values"]["advanced_terminal"] is True
-            assert snap2["summary"]["flags_enabled"] == 1
+            assert snap2["summary"]["flags_enabled"] == 2
 
         # Unknown flag returns 400
         bad_req = urllib.request.Request(

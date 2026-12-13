@@ -121,14 +121,14 @@ def main() -> None:
                 elif mod == 3:
                     # Bad SHA-256 storm — must always fail
                     try:
-                        mgr.install_local_archive("craft-anything", good_zip, "f" * 64)
+                        mgr.install_local_archive("desktop-toolchain", good_zip, "f" * 64)
                         pack_errors.append(f"bad-hash accepted at {i}")
                     except toolpacks.ToolPackError:
                         blocked_attacks += 1
                 else:
                     # Zip-slip traversal storm — must always fail
                     try:
-                        mgr.install_local_archive("rea-agents", evil_zip, evil_sha)
+                        mgr.install_local_archive("nedo-remote-bridge", evil_zip, evil_sha)
                         pack_errors.append(f"zip-slip accepted at {i}")
                     except toolpacks.ToolPackError:
                         blocked_attacks += 1
