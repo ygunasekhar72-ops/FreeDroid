@@ -965,6 +965,9 @@ class Handler(BaseHTTPRequestHandler):
                         loaded.append({"name": meta.get("name") or f.parent.name,
                                        "description": " ".join((meta.get("description") or "").split())[:300]})
             self.json({"enabled": enabled, "skills": loaded, "tools": ["freehand.tools.mesh3d"] if enabled else []})
+        elif parts == ["api", "re-pack", "status"]:
+            from freehand.integrations import re_pack
+            self.json(re_pack.re_pack_status(hub.toolpacks.root))
         elif parts == ["api", "search"]:
             q = str(query.get("q") or "")[:200]
             self.json({"hits": hub.search(q), "projects": hub.found_projects(q, hub.location(query))})

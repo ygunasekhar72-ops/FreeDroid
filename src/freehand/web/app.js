@@ -5825,6 +5825,20 @@ async function openSettings(tab = null, adding = null) {
               skWrap.replaceChildren(card("3D & Game Skills Active", `Loaded skills: ${names} · Tool: python3 -m freehand.tools.mesh3d`));
             }).catch(() => {});
           }
+          if (snap.flag_values?.re_pack_enabled) {
+            const reWrap = el("div", "repack-status");
+            boxWrap.append(reWrap);
+            api("/api/re-pack/status").then((rs) => {
+              if (!alive() || pane.dataset.tab !== "extensions") return;
+              const ca = rs.servers?.["craft-anything"]?.ready ? "ready" : "not installed";
+              const ra = rs.servers?.rea?.ready ? "ready" : "needs Node/npx";
+              const detail = `Mode: ${rs.mode} · craft-anything: ${ca} · rea: ${ra}`;
+              const copyBtn = el("button", "btn", "Copy REA install");
+              copyBtn.type = "button";
+              copyBtn.addEventListener("click", () => copy(rs.servers?.rea?.install_hint || "", "REA install command copied"));
+              reWrap.replaceChildren(card("Reverse Engineering MCP Status", detail, copyBtn));
+            }).catch(() => {});
+          }
           boxWrap.append(el("h3", "", "Downloadable Tool Packs"));
           for (const p of snap.packs || []) {
             const statusText = p.status === "enabled" ? "Enabled" : (p.status === "disabled" ? "Disabled" : "Not installed");

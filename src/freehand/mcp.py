@@ -55,9 +55,18 @@ def expand(value: Any) -> str:
 
 
 def servers(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    merged: dict[str, dict[str, Any]] = {}
+    try:
+        from freehand.integrations import re_pack
+        merged.update(re_pack.builtin_re_mcp_servers())
+    except Exception:
+        pass
     found = settings.get("mcp_servers")
-    return {str(k): v for k, v in found.items() if isinstance(v, dict) and (v.get("command") or v.get("url"))} \
-        if isinstance(found, dict) else {}
+    if isinstance(found, dict):
+        for k, v in found.items():
+            if isinstance(v, dict) and (v.get("command") or v.get("url")):
+                merged[str(k)] = v
+    return merged
 
 
 def describe(spec: dict[str, Any]) -> str:
@@ -77,7 +86,10 @@ class Stdio:
         argv = [str(spec["command"]), *map(str, spec.get("args") or [])]
         _mcp_cwd = spec.get("cwd") or None
         if _ms.is_proot_configured():
-            argv, _mcp_cwd = _ms.build_sandbox_exec_argv(argv, _mcp_cwd or Path.cwd())
+            from freehand.runtime import advanced_terminal as _at
+            argv, _mcp_cwd = _ms.build_sandbox_exec_argv(
+                argv, _mcp_cwd or Path.cwd(), extra_binds=_at.enabled_toolpack_binds()
+            )
         try:
             self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          env=env, cwd=_mcp_cwd)
