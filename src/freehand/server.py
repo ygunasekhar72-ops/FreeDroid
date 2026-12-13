@@ -35,7 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from freehand import __version__, connections, export, mcp, modelicons, session, usercommands, web_helpers as ui, workbench
+from freehand import __version__, connections, export, mcp, modelicons, session, toolpacks, usercommands, web_helpers as ui, workbench
 from freehand.control import IMAGES_MAX, ControlError, Controller, history
 from freehand.runtime import mobile_guard
 from freehand.html_preview import HTML_FILES, HTMLPreviews
@@ -247,6 +247,7 @@ class Hub:
         self.active = time.time()                    # the last request: a background server ends once idle
         self.workbench = workbench.Workbench(self)
         self.html_previews = HTMLPreviews()
+        self.toolpacks = toolpacks.ToolPackManager(toolpacks.default_toolpacks_root())
         self.on_shutdown: Any = None                 # a background server: how /api/shutdown stops it
 
     def issue_ticket(self, scope: str, held: str = "") -> str:
@@ -948,6 +949,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"commands": hub.commands(hub.location(query), hub.controller(sid) if sid else None)})
         elif parts == ["api", "settings"]:
             self.json(hub.settings(hub.location(query)))
+        elif parts == ["api", "toolpacks"]:
+            self.json(hub.toolpacks.snapshot())
         elif parts == ["api", "search"]:
             q = str(query.get("q") or "")[:200]
             self.json({"hits": hub.search(q), "projects": hub.found_projects(q, hub.location(query))})
@@ -1160,6 +1163,28 @@ class Handler(BaseHTTPRequestHandler):
             return {"id": hub.create(hub.location(data), data.get("worktree")).dir.name}
         if parts == ["api", "projects"]:
             return {"path": hub.list_project(data.get("path"), not data.get("remove"))}
+        if parts == ["api", "toolpacks", "flag"]:
+            flag_name = str(data.get("flag") or "")
+            enabled = data.get("enabled")
+            if type(enabled) is not bool:
+                raise ApiError(400, "enabled must be a boolean.")
+            try:
+                return hub.toolpacks.set_flag(flag_name, enabled)
+            except toolpacks.ToolPackError as exc:
+                raise ApiError(400, str(exc)) from None
+        if parts == ["api", "toolpacks", "action"]:
+            pack_id = str(data.get("id") or "")
+            action = str(data.get("action") or "")
+            try:
+                if action == "enable":
+                    return hub.toolpacks.set_pack_enabled(pack_id, True)
+                if action == "disable":
+                    return hub.toolpacks.set_pack_enabled(pack_id, False)
+                if action == "uninstall":
+                    return hub.toolpacks.uninstall_pack(pack_id)
+                raise ApiError(400, f"Unsupported toolpack action: {action}")
+            except toolpacks.ToolPackError as exc:
+                raise ApiError(400, str(exc)) from None
         if parts == ["api", "settings"]:
             key, value = str(data.get("key")), data.get("value")
             if (key not in SETTINGS or value not in SETTINGS[key]

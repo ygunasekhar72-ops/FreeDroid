@@ -15,6 +15,7 @@ class ProotSandboxManager(private val context: Context) {
 
     val sandboxRoot: File = File(context.filesDir, "sandbox")
     val rootfsDir: File = File(sandboxRoot, "rootfs")
+    val toolpacksDir: File = File(sandboxRoot, "toolpacks")
     val workspacesDir: File = File(context.filesDir, "workspaces")
     val freehandHomeDir: File = File(context.filesDir, "freehand_home")
     val prootTmpDir: File = File(context.cacheDir, "proot-tmp")
@@ -28,6 +29,7 @@ class ProotSandboxManager(private val context: Context) {
     fun ensureDirectories() {
         sandboxRoot.mkdirs()
         rootfsDir.mkdirs()
+        toolpacksDir.mkdirs()
         workspacesDir.mkdirs()
         freehandHomeDir.mkdirs()
         prootTmpDir.mkdirs()
@@ -48,6 +50,7 @@ class ProotSandboxManager(private val context: Context) {
         ensureDirectories()
         val env = mutableMapOf(
             "FREEHAND_HOME" to freehandHomeDir.absolutePath,
+            "FREEHAND_TOOLPACKS_DIR" to toolpacksDir.absolutePath,
             "FREEHAND_MOBILE_ANDROID" to "1",
             "FREEHAND_MOBILE_GUARD" to "0",
         )

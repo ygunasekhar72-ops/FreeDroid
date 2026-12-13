@@ -5376,7 +5376,7 @@ const showContext = guard(async () => {
 
 // ---- settings -----------------------------------------------------------------------------------------------------
 const TABS = [["defaults", "General"], ["appearance", "Appearance"], ["shortcuts", "Shortcuts"],
-              ["account", "Models"], ["context", "Context"], ["mcp", "MCP servers"], ["skills", "Skills"],
+              ["account", "Models"], ["context", "Context"], ["mcp", "MCP servers"], ["skills", "Skills"], ["extensions", "Extensions"],
               ["usage", "Usage"], ["workspaces", "Workspaces"], ["trash", "Trash"], ["about", "About"]];
 const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: "FreeDroid" };
 // what each page is for, under its title: one line, in the person's terms
@@ -5388,6 +5388,7 @@ const SETTINGS_HEADS = {
   context: ["Context", "What happens when a long conversation outgrows the model's context window."],
   mcp: ["MCP servers", "Tools from MCP servers. The model reaches them from bash with freehand mcp."],
   skills: ["Skills", "Instructions you keep for particular kinds of task, read by the model when one matches."],
+  extensions: ["Extensions & Feature Flags", "Opt-in v0.2+ capabilities and downloadable tool packs. Everything defaults to Off to keep v0.1.4 fast and untouched."],
   usage: ["Usage", "What your conversations cost, estimated from the tokens they used."],
   workspaces: ["Workspaces", "Folders FreeDroid made so a conversation could work apart from your checkout."],
   trash: ["Trash", "Deleted conversations, with their history, until you delete them for good."],
@@ -5762,6 +5763,63 @@ async function openSettings(tab = null, adding = null) {
         pane.append(card("AGENTS.md", data.instructions ? `${short(data.instructions)}, given to the model at the `
           + "start of every conversation" : `Not written yet. Write ${short(where)} and the model reads it at the `
           + "start of every conversation.", copyPath));
+      },
+      extensions() {
+        const boxWrap = el("div", "extensions-pane");
+        boxWrap.append(el("p", "lede", "Loading tool packs…"));
+        pane.append(boxWrap);
+        const renderPacks = (snap) => {
+          if (!alive() || pane.dataset.tab !== "extensions") return;
+          boxWrap.replaceChildren();
+          boxWrap.append(el("h3", "", "Feature Flags (Opt-In)"));
+          for (const f of snap.flags || []) {
+            const sw = toggle(f.enabled, async (next) => {
+              sw.disabled = true;
+              try {
+                const updated = await api("/api/toolpacks/flag", { flag: f.id, enabled: next });
+                renderPacks(updated);
+              } catch (err) {
+                toast(err.message);
+                renderPacks(snap);
+              }
+            }, f.label);
+            boxWrap.append(card(`${f.label} (${f.phase})`, f.detail, sw));
+          }
+          boxWrap.append(el("h3", "", "Downloadable Tool Packs"));
+          for (const p of snap.packs || []) {
+            const statusText = p.status === "enabled" ? "Enabled" : (p.status === "disabled" ? "Disabled" : "Not installed");
+            const meta = `${p.description} (${p.phase} · ~${p.estimated_size_mb} MB · ${p.license} · ${statusText})`;
+            const controls = [];
+            if (p.installed) {
+              const sw = toggle(p.enabled, async (next) => {
+                sw.disabled = true;
+                try {
+                  const updated = await api("/api/toolpacks/action", { id: p.id, action: next ? "enable" : "disable" });
+                  renderPacks(updated);
+                } catch (err) { toast(err.message); renderPacks(snap); }
+              }, p.name);
+              const rm = el("button", "btn danger", "Uninstall");
+              rm.type = "button";
+              rm.addEventListener("click", async () => {
+                rm.disabled = true;
+                try {
+                  const updated = await api("/api/toolpacks/action", { id: p.id, action: "uninstall" });
+                  renderPacks(updated);
+                } catch (err) { toast(err.message); rm.disabled = false; }
+              });
+              controls.push(sw, rm);
+            } else {
+              const badge = el("span", "pill", statusText);
+              controls.push(badge);
+            }
+            boxWrap.append(card(p.name, meta, ...controls));
+          }
+        };
+        api("/api/toolpacks").then(renderPacks).catch((err) => {
+          if (alive() && pane.dataset.tab === "extensions") {
+            boxWrap.replaceChildren(el("p", "lede", err.message || "Could not load extensions."));
+          }
+        });
       },
       about() {
         const hero = el("div", "about-hero");
