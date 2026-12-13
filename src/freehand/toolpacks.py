@@ -73,8 +73,8 @@ FEATURE_FLAGS: dict[str, dict[str, Any]] = {
         "default": False,
     },
     "nedo_remote_gpu": {
-        "label": "NeDO Remote GPU Bridge",
-        "detail": "Dispatch zhojyu/nedo PyTorch+CUDA physics jobs to a remote PC/Colab/cloud GPU worker.",
+        "label": "NeDO Deformable Physics & GPU Bridge",
+        "detail": "On-device phone CPU XPBD cloth/soft-body solver plus optional Google Colab/cloud CUDA worker for zhojyu/nedo.",
         "phase": "Phase 6",
         "default": False,
     },
@@ -119,13 +119,13 @@ PACK_CATALOG: dict[str, dict[str, Any]] = {
         "description": "Node.js evidence-first reverse-engineering MCP server and CLI for JS, web, and Android apps.",
     },
     "nedo-remote-bridge": {
-        "name": "NeDO Remote GPU Worker Bridge",
+        "name": "NeDO Deformable Physics & GPU Bridge",
         "version": "0.2.0",
         "phase": "Phase 6",
         "license": "Apache-2.0 (code) / Research weights",
         "estimated_size_mb": 2,
         "requires_flag": "nedo_remote_gpu",
-        "description": "MCP bridge for dispatching zhojyu/nedo CUDA simulations to a remote GPU host.",
+        "description": "Dual-engine MCP: offline phone CPU XPBD deformable solver + optional Colab/cloud zhojyu/nedo CUDA worker.",
     },
 }
 

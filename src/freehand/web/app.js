@@ -5839,6 +5839,27 @@ async function openSettings(tab = null, adding = null) {
               reWrap.replaceChildren(card("Reverse Engineering MCP Status", detail, copyBtn));
             }).catch(() => {});
           }
+          if (snap.flag_values?.nedo_remote_gpu) {
+            const ndWrap = el("div", "nedo-status");
+            boxWrap.append(ndWrap);
+            api("/api/nedo/status").then((ns) => {
+              if (!alive() || pane.dataset.tab !== "extensions") return;
+              const remote = ns.remote_worker_configured ? ns.remote_worker_url : "none (using phone CPU)";
+              const detail = `On-device XPBD solver: Ready · Remote GPU worker: ${remote}`;
+              const setBtn = el("button", "btn", ns.remote_worker_configured ? "Change GPU URL" : "Set Colab/GPU URL");
+              setBtn.type = "button";
+              setBtn.addEventListener("click", async () => {
+                const next = window.prompt("Optional HTTPS worker URL (e.g. Google Colab T4 tunnel). Leave blank to use phone CPU only:", ns.remote_worker_url || "");
+                if (next === null) return;
+                try {
+                  await api("/api/nedo/worker", next.trim() ? { url: next.trim() } : { clear: true });
+                  toast(next.trim() ? "Remote GPU worker saved" : "Cleared remote worker (phone CPU mode)");
+                  renderPacks(snap);
+                } catch (err) { toast(err.message); }
+              });
+              ndWrap.replaceChildren(card("NeDO Deformable Physics Status", detail, setBtn));
+            }).catch(() => {});
+          }
           boxWrap.append(el("h3", "", "Downloadable Tool Packs"));
           for (const p of snap.packs || []) {
             const statusText = p.status === "enabled" ? "Enabled" : (p.status === "disabled" ? "Disabled" : "Not installed");

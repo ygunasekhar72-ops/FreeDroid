@@ -968,6 +968,9 @@ class Handler(BaseHTTPRequestHandler):
         elif parts == ["api", "re-pack", "status"]:
             from freehand.integrations import re_pack
             self.json(re_pack.re_pack_status(hub.toolpacks.root))
+        elif parts == ["api", "nedo", "status"]:
+            from freehand.integrations import nedo_bridge
+            self.json(nedo_bridge.nedo_status(hub.toolpacks.root))
         elif parts == ["api", "search"]:
             q = str(query.get("q") or "")[:200]
             self.json({"hits": hub.search(q), "projects": hub.found_projects(q, hub.location(query))})
@@ -1188,6 +1191,14 @@ class Handler(BaseHTTPRequestHandler):
                     str(data.get("path") or ""), str(data.get("label") or ""), hub.toolpacks.root
                 )
             except android_storage.StoragePermissionError as exc:
+                raise ApiError(400, str(exc)) from None
+        if parts == ["api", "nedo", "worker"]:
+            from freehand.integrations import nedo_bridge
+            try:
+                if data.get("clear") is True:
+                    return nedo_bridge.clear_remote_worker(hub.toolpacks.root)
+                return nedo_bridge.configure_remote_worker(str(data.get("url") or ""), hub.toolpacks.root)
+            except nedo_bridge.NedoConfigError as exc:
                 raise ApiError(400, str(exc)) from None
         if parts == ["api", "toolpacks", "flag"]:
             flag_name = str(data.get("flag") or "")
