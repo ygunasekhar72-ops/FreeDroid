@@ -20,14 +20,14 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def test_v023_version_consistency():
-    assert freehand.__version__ == "0.2.4"
+    assert freehand.__version__ == "0.2.5"
 
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "0.2.4"' in pyproject
+    assert 'version = "0.2.5"' in pyproject
 
     gradle = (REPO_ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.4")' in gradle
-    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 6)' in gradle
+    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.5")' in gradle
+    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 7)' in gradle
 
 
 def test_craft_anything_and_rea_completely_removed():

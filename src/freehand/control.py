@@ -652,11 +652,12 @@ class Controller:
     def apply_pending(self) -> str | None:
         """The model or effort chosen while the turn ran, set now that it is over (what could not be, said)."""
         pending, self.pending = self.pending, {}
+        pending_conn = pending.pop("connection_id", None)
         for key, value in sorted(pending.items(), key=lambda kv: kv[0] != "model"):    # the effort is the model's
             if key == "reasoning_effort":
                 value = session.fit_effort(value, session.model_efforts(self.agent.cfg))
             try:
-                self.configure(key, value)
+                self.configure(key, value, connection_id=pending_conn if key == "model" else None)
             except ControlError as exc:
                 return str(exc)
         return None
@@ -1085,7 +1086,7 @@ class Controller:
         return {"items": rows, "tokens": tokens, "window": self.agent.cfg.get("context_window"),
                 "path": str(self.dir / "transcript.json")}
 
-    def configure(self, key: str, value: Any) -> None:
+    def configure(self, key: str, value: Any, *, connection_id: str | None = None) -> None:
         """The model or the reasoning effort of this session (and, like /model, of new ones). Chosen while the model
         works, it is set when the turn is over: a turn does not change model halfway."""
         if key == "reasoning_effort":
@@ -1108,27 +1109,75 @@ class Controller:
         with self.lock:
             if self.busy:
                 self.pending[key] = value
+                if key == "model" and connection_id:
+                    self.pending["connection_id"] = connection_id
                 return
         self.suggestions.cancel()
         changes: dict[str, Any] = {key: value}
+        drop_keys: list[str] = []
+        switched_connection = False
         if key == "model":
-            gw = self.agent.cfg.get("gateway")
-            route = session.gateway_route(value, gw) if gw else None
-            if route and route["provider"] != self.agent.provider.name:
-                try:                                 # e.g. GPT -> Claude through one gateway: another transcript format
-                    self.agent.switch_api(value, **route)
-                except ValueError as exc:
+            if connection_id:
+                from freehand import connections
+                try:
+                    target_cfg = connections.picker_config(connection_id, self.cwd or Path.cwd())
+                except Exception as exc:  # noqa: BLE001
                     raise ControlError(str(exc)) from None
-                changes.update(route)
-            changes.update(session.model_changes(self.agent.cfg, value))
+                conn_keys = tuple(
+                    k for k in (*session.CONNECTION_SETTINGS, "provider", "api_base", "api_key_env", "auth", "gateway", "connection_id")
+                    if k != "model"
+                )
+                conn_updates: dict[str, Any] = {}
+                for ck in conn_keys:
+                    if ck in target_cfg and target_cfg[ck] is not None:
+                        conn_updates[ck] = target_cfg[ck]
+                    else:
+                        drop_keys.append(ck)
+                conn_updates["connection_id"] = connection_id
+                target_provider = str(conn_updates.get("provider") or self.agent.provider.name)
+                if target_provider != self.agent.provider.name:
+                    try:
+                        # Clear stale keys from the old connection before switching provider API format
+                        for dk in drop_keys:
+                            self.agent.cfg.pop(dk, None)
+                        self.agent.switch_api(
+                            value,
+                            target_provider,
+                            **{k: v for k, v in conn_updates.items() if k not in ("provider", "model")},
+                        )
+                    except ValueError as exc:
+                        raise ControlError(str(exc)) from None
+                changes.update(conn_updates)
+                switched_connection = True
+            else:
+                gw = self.agent.cfg.get("gateway")
+                route = session.gateway_route(value, gw) if gw else None
+                if route and route["provider"] != self.agent.provider.name:
+                    try:                                 # e.g. GPT -> Claude through one gateway: another transcript format
+                        self.agent.switch_api(value, **route)
+                    except ValueError as exc:
+                        raise ControlError(str(exc)) from None
+                    changes.update(route)
+            merged_cfg = {k: v for k, v in self.agent.cfg.items() if k not in drop_keys}
+            merged_cfg.update(changes)
+            changes.update(session.model_changes(merged_cfg, value))
         cfg = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
+        for dk in drop_keys:
+            cfg.pop(dk, None)
+            self.agent.cfg.pop(dk, None)
         cfg.update(changes)
         session._atomic_write_json(self.dir / "config.json", cfg)
         self.agent.cfg.update(changes)
         if key == "progress_updates":
             self.agent.load_prompt()
         self.mine()                                  # a switch of API is journaled
-        if key in ("model", "reasoning_effort"):
+        if key == "model" and switched_connection and connection_id:
+            try:
+                from freehand import connections
+                connections.mutate({"operation": "activate", "id": connection_id, "model": value})
+            except Exception:  # noqa: BLE001
+                session.save_session_setting(self.agent.cfg, key, value)
+        elif key in ("model", "reasoning_effort"):
             session.save_session_setting(self.agent.cfg, key, value)
         else:
             session.save_setting(key, value)

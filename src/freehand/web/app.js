@@ -4457,9 +4457,8 @@ function prefetchModels() {
 
 const modelNow = () => (view.state ? view.state.pending?.model || view.state.model : nextModel().model);
 
-// Recent and favorite models are kept per connection: one model ID on two services is two different choices.
-// The lists kept before, one for every connection, are what a connection shows until its own list is first
-// written, so nothing starred disappears; from then on each connection's lists are its own.
+// Unified recent models across all configured connections so every chat (new or existing) stays 100% synced.
+const UNIFIED_RECENT_KEY = "freehand.recentUnifiedModels";
 const MODEL_LISTS = { recent: ["freehand.recentByConnection", "freehand.recentModels"],
                       favorites: ["freehand.favoritesByConnection", "freehand.favoriteModels"] };
 const pickerConnection = () => (view.state ? view.state.connection : view.overview?.connection) || "current";
@@ -4476,44 +4475,63 @@ const keepModelList = (kind, connection, names) => {
   keep(MODEL_LISTS[kind][0], { ...modelLists(kind), [connection]: names });
 };
 
-const rememberModel = (picked, connection = pickerConnection()) => {
-  const recent = modelList("recent", connection).filter((n) => n !== picked);
-  keepModelList("recent", connection, [picked, ...recent].slice(0, 8));
+const unifiedRecent = () => {
+  const raw = recall(UNIFIED_RECENT_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((e) => e && typeof e.model === "string" && e.model && typeof e.connection_id === "string");
 };
 
-const chooseModel = guard(async (picked) => {
+const rememberModel = (picked, connection = pickerConnection()) => {
+  const connId = typeof connection === "object" && connection ? connection.id : String(connection || pickerConnection());
+  const recent = modelList("recent", connId).filter((n) => n !== picked);
+  keepModelList("recent", connId, [picked, ...recent].slice(0, 8));
+  const global = unifiedRecent().filter((e) => !(e.model === picked && e.connection_id === connId));
+  keep(UNIFIED_RECENT_KEY, [{ model: picked, connection_id: connId }, ...global].slice(0, 10));
+};
+
+// Cache per-connection discovered models in memory so opening the picker in any chat is instant while refreshing live.
+const connectionModelsCache = new Map();
+
+const chooseModel = guard(async (picked, connection = null) => {
   closeMenus();
   input.focus();                                      // back to writing the message the model was picked for
   const before = effortNow();
+  const connId = connection?.id || pickerConnection();
+  const connName = connection?.name || "";
   if (!view.session) {
-    chooseNext("model", picked);
-    const fitted = fitEffort(before, effortsFor(picked));
-    if (fitted !== before) chooseNext("reasoning_effort", fitted);
-    toast(`model: ${picked}, for this new session${effortChange(before, picked)}`);
-  } else if (picked !== modelNow() || view.state.pending?.model) {
-    setState((await api(at("config"), { key: "model", value: picked })).state);
-    toast((view.state.busy ? `model: ${picked}, from your next message` : `model: ${picked}`)
-      + (view.state.busy ? "" : effortChange(before, picked)));
+    if (connection && connection.id) {
+      await api("/api/workbench/connection", { operation: "activate", id: connection.id, model: picked });
+      const data = await loadOverview();
+      chooseNext("model", picked, data.models_scope);
+      const fitted = fitEffort(before, effortsFor(picked));
+      if (fitted !== before) chooseNext("reasoning_effort", fitted);
+      rememberModel(picked, connection.id);
+      toast(`Model: ${picked}${connName ? ` (${connName})` : ""}${effortChange(before, picked)}`);
+    } else {
+      chooseNext("model", picked);
+      const fitted = fitEffort(before, effortsFor(picked));
+      if (fitted !== before) chooseNext("reasoning_effort", fitted);
+      rememberModel(picked, connId);
+      toast(`model: ${picked}, for this new session${effortChange(before, picked)}`);
+    }
+    return;
   }
-  rememberModel(picked);
+  const switchingConn = Boolean(connection?.id && connection.id !== pickerConnection());
+  if (switchingConn || picked !== modelNow() || view.state.pending?.model) {
+    const payload = { key: "model", value: picked, ...(connection?.id ? { connection_id: connection.id } : {}) };
+    setState((await api(at("config"), payload)).state);
+    rememberModel(picked, connId);
+    loadOverview().catch(() => {});                   // keep Settings -> Models and new-chat defaults synced
+    toast((view.state.busy
+      ? `Model: ${picked}${connName ? ` (${connName})` : ""}, from your next message`
+      : `Model: ${picked}${connName ? ` (${connName})` : ""}`)
+      + (view.state.busy ? "" : effortChange(before, picked)));
+  } else {
+    rememberModel(picked, connId);
+  }
 });
 
-// Picking another connection's model on the new-session page makes that connection the default, as Settings'
-// "Make default" does, and keeps the picked model pending for the first message. A connection that has no default
-// model (the server's own rule: its saved model, or the provider's default) is activated with the picked model in
-// one request; the server sets only the model on the stored profile, so edits made elsewhere are never overwritten.
-const chooseConnectionModel = guard(async (connection, model) => {
-  const hasDefault = Boolean(connection.config.model || connection.default_model);
-  await api("/api/workbench/connection", { operation: "activate", id: connection.id,
-    ...(hasDefault ? {} : { model }) });
-  closeMenus();
-  const data = await loadOverview();                // the new default's models and scope, before the pick is set
-  chooseNext("model", model, data.models_scope);    // the pick's own answer: a newer reload cannot take it away
-  rememberModel(model, connection.id);
-  toast(hasDefault ? `New conversations will use ${connection.name} with ${model}`
-    : `Saved ${model} as ${connection.name}'s default; new conversations will use ${connection.name}`);
-  input.focus();
-});
+const chooseConnectionModel = (connection, model) => chooseModel(model, connection);
 
 const setEffort = guard(async (effort) => {
   if (!view.session) chooseNext("reasoning_effort", effort);
@@ -4553,8 +4571,6 @@ function pickModelAndEffort() {
   search.placeholder = "Search models";
   search.setAttribute("aria-label", "Search models");
   search.autocomplete = "off";
-  // a combobox whose options are the rows below: arrowing through them is announced and Enter on a group row
-  // switches the default connection, so the active row is named for assistive technology.
   search.setAttribute("role", "combobox");
   search.setAttribute("aria-expanded", "true");
   search.setAttribute("aria-autocomplete", "list");
@@ -4563,34 +4579,24 @@ function pickModelAndEffort() {
   list.id = "model-list";
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Models");
-  const groups = el("div", "model-groups");        // appended (role, label and all) only when there are groups
-  groups.id = "model-groups";
-  let shown = [], at = -1, lastQuery = null, seq = 0;
-  let groupOrder = [];                                // the other saved connections, in the overview's order
-  let mainName = "";                                  // the default connection's name, once groups are shown
-  const groupData = new Map();                        // connection id -> what its group shows, once it answered
-  // a star on each model, as bookmarks have it: on the row under the pointer, and kept in sight once starred.
-  // From the keyboard, Mod-D stars the highlighted one.
-  // Each connection has its own stars: a group row's are that connection's, the list above the one it runs on.
-  const starredOn = (connection) => new Set(modelList("favorites", connection?.id ?? pickerConnection()));
+
+  let shown = [], at = -1, lastQuery = null;
+  let allConnections = [];                            // all configured connections from /api/workbench/connections
+  let loadingConnections = true;
+
+  const starredOn = (connId) => new Set(modelList("favorites", connId || pickerConnection()));
   const toggleFavorite = (name, connection = null) => {
-    const id = connection?.id ?? pickerConnection(), favorites = starredOn(connection);
+    const id = connection?.id ?? pickerConnection(), favorites = starredOn(id);
     if (favorites.has(name)) favorites.delete(name); else favorites.add(name);
     keepModelList("favorites", id, [...favorites]);
     draw();
-    // back to the row that was clicked, not to another connection's row that lists the same model id
-    at = shown.findIndex((row) => row.name === name && row.connection === connection);
+    at = shown.findIndex((row) => row.name === name && (row.connection?.id || "") === (connection?.id || ""));
     mark();
     search.focus();
   };
-  // A connection's models with its favorites first, then the ones it used last, then the rest in listed order.
-  const ordered = (connection, available) => {
-    const favorites = [...starredOn(connection)].filter((name) => available.has(name));
-    const recent = modelList("recent", connection?.id ?? pickerConnection()).filter((name) => available.has(name));
-    return [...new Set([...favorites, ...recent, ...available])];
-  };
+
   const mark = () => {
-    const buttons = [...list.querySelectorAll("button"), ...groups.querySelectorAll("button")];
+    const buttons = [...list.querySelectorAll("button")];
     buttons.forEach((b, i) => {
       b.classList.toggle("on", i === at);
       if (i === at) b.scrollIntoView({ block: "nearest" });
@@ -4599,25 +4605,28 @@ function pickModelAndEffort() {
     if (active) search.setAttribute("aria-activedescendant", active.id);
     else search.removeAttribute("aria-activedescendant");
   };
-  // One row shape for the default list and every group, so the search, the stars and the keyboard behave the same
-  // across them. A group row carries its connection and is never marked current: exactly one row is.
-  const modelRow = (name, listed, connection, index) => {
+
+  const activeConnId = () => pickerConnection();
+
+  const modelRow = (row, index) => {
+    const { name, listed, connection } = row;
     const now = modelNow();
-    const current = !connection && name === now;
-    const button = el("button", current ? "current" : "");
+    const curConn = activeConnId();
+    const isCurrent = name === now && (!connection || connection.id === curConn || allConnections.length <= 1);
+    const button = el("button", isCurrent ? "current" : "");
     button.id = `model-option-${index}`;
     button.type = "button";
     button.tabIndex = -1;
     button.setAttribute("role", "option");
-    button.setAttribute("aria-selected", String(current));
-    if (connection) button.dataset.connection = connection.id;
+    button.setAttribute("aria-selected", String(isCurrent));
+    if (connection?.id) button.dataset.connection = connection.id;
     button.append(listed ? modelName(name, modelLabel(name)) : el("span", "name", `Use “${name}”`));
-    if (current) button.append(icon("check"));        // by the name, so the sources stay in one column
-    const source = listed ? modelSource(name) : "";
-    if (source) button.append(el("span", "source", source));
-    button.title = name;
-    if (listed) {                                     // a name only typed is not one to keep
-      const starred = starredOn(connection).has(name);
+    if (isCurrent) button.append(icon("check"));
+    const srcText = listed ? (allConnections.length > 1 && connection?.name ? connection.name : modelSource(name)) : "";
+    if (srcText) button.append(el("span", "source", srcText));
+    button.title = connection?.name ? `${name} (${connection.name})` : name;
+    if (listed) {
+      const starred = starredOn(connection?.id).has(name);
       const star = el("span", starred ? "star on" : "star");
       star.title = `${starred ? "Remove from favorites" : "Add to favorites"} (${MOD}D)`;
       star.append(icon("star"));
@@ -4625,108 +4634,126 @@ function pickModelAndEffort() {
     }
     button.addEventListener("click", (event) => {
       if (event.target.closest(".star")) toggleFavorite(name, connection);
-      else if (connection) chooseConnectionModel(connection, name);
-      else chooseModel(name);
+      else chooseModel(name, connection);
     });
     button.addEventListener("pointermove", () => {
-      const i = [...list.querySelectorAll("button"), ...groups.querySelectorAll("button")].indexOf(button);
+      const i = [...list.querySelectorAll("button")].indexOf(button);
       if (at !== i) { at = i; mark(); }
     });
     return button;
   };
+
+  const buildUnifiedRows = (q) => {
+    const now = modelNow();
+    const curConn = activeConnId();
+    const connById = new Map(allConnections.map((c) => [c.id, c]));
+    const matches = (name, conn) => `${name} ${modelLabel(name)} ${conn?.name || ""}`.toLowerCase().includes(q);
+
+    // Collect every available (connection, model) pair across ALL configured connections
+    const catalog = [];                               // [{ name, connection, listed: true }]
+    const catalogKeys = new Set();
+    const addEntry = (name, connection) => {
+      if (!name) return;
+      const cid = connection?.id || curConn;
+      const key = `${cid}::${name}`;
+      if (catalogKeys.has(key)) return;
+      catalogKeys.add(key);
+      catalog.push({ name, connection: connection || null, listed: true });
+    };
+
+    if (allConnections.length) {
+      for (const conn of allConnections) {
+        const cached = connectionModelsCache.get(conn.id);
+        const listModels = (cached?.models && cached.models.length) ? cached.models
+          : (conn.id === curConn && view.models?.length ? view.models : []);
+        for (const m of listModels) addEntry(m, conn);
+        // Ensure each configured connection's default/current model is always reachable even if discovery is loading
+        const fallbackModel = cached?.current || conn.config?.model || conn.default_model;
+        if (fallbackModel) addEntry(fallbackModel, conn);
+      }
+    } else if (view.models) {
+      for (const m of view.models) addEntry(m, null);
+    }
+    if (now) addEntry(now, connById.get(curConn) || null);
+
+    // Build Recent section: active model first, then unified recent across all configured connections, then favorites
+    const recentRows = [];
+    const recentKeys = new Set();
+    const pushRecent = (name, conn) => {
+      const cid = conn?.id || curConn;
+      const key = `${cid}::${name}`;
+      if (!catalogKeys.has(key) || recentKeys.has(key)) return;
+      recentKeys.add(key);
+      recentRows.push({ name, connection: conn || connById.get(cid) || null, listed: true, section: "Recent" });
+    };
+    if (now) pushRecent(now, connById.get(curConn) || null);
+    for (const item of unifiedRecent()) {
+      const conn = connById.get(item.connection_id);
+      if (allConnections.length && !conn) continue;
+      pushRecent(item.model, conn || null);
+    }
+    // Also honor legacy per-connection recents on first upgrade
+    for (const conn of allConnections) {
+      for (const m of modelList("recent", conn.id)) pushRecent(m, conn);
+    }
+
+    // Build All models section: starred models first, then remaining catalog models from ALL connections
+    const allRows = [];
+    const favRows = [];
+    const restRows = [];
+    for (const entry of catalog) {
+      const key = `${entry.connection?.id || curConn}::${entry.name}`;
+      if (recentKeys.has(key)) continue;
+      if (starredOn(entry.connection?.id).has(entry.name)) favRows.push({ ...entry, section: "All models" });
+      else restRows.push({ ...entry, section: "All models" });
+    }
+    allRows.push(...favRows, ...restRows);
+
+    const combined = [...recentRows, ...allRows].filter((r) => matches(r.name, r.connection));
+    return combined;
+  };
+
   const draw = () => {
     const typed = search.value.trim(), q = typed.toLowerCase(), now = modelNow();
-    // The highlighted row's identity (name and connection) survives a redraw with the same query, so a late
-    // group answer cannot move it. On the first draw and whenever the query changed the initial rule runs: an
-    // exact id a group lists first (over the default list's first match), otherwise the first match of the
-    // query, otherwise the default connection's current model.
     const queryChanged = lastQuery !== q;
     const prev = !queryChanged && at >= 0 && at < shown.length ? shown[at] : null;
-    const matches = (name) => `${name} ${modelLabel(name)}`.toLowerCase().includes(q);
     list.replaceChildren();
-    const available = new Set(view.models || []);
-    // Where discovery is unavailable, the configured model and explicitly typed names still work, not global history.
-    if (view.models && !view.models.length && now) available.add(now);
-    const favorites = starredOn(null);
-    const recent = modelList("recent").filter((name) => available.has(name));
-    // With other connections' groups below, this list is one more group: named for its connection and ordered
-    // like the others, as Favorites/Recent/All models headings would read as every connection's.
-    const grouped = groupOrder.length > 0;
-    if (grouped) {
-      const heading = el("h3", "model-heading");
-      heading.append(mainName, " · ", el("span", "", "Default"));
-      list.append(heading);
+
+    shown = buildUnifiedRows(q);
+    const activeConn = allConnections.find((c) => c.id === activeConnId()) || null;
+    if (typed && !shown.some((r) => r.name.toLowerCase() === q)) {
+      shown.push({ name: typed, connection: activeConn, listed: false, section: "All models" });
     }
-    if (!view.models) list.append(el("p", "empty", view.modelsError || "Loading models…"));
-    shown = ordered(null, available).filter(matches).map((name) => ({ name, connection: null }));
-    if (typed && !shown.length) shown.push({ name: typed, connection: null });
-    // A deliberate custom ID, never an advertised service model, still applies to the default connection.
+
     let section = "";
     shown.forEach((row, i) => {
-      const name = row.name, listed = available.has(name);
-      const group = listed && favorites.has(name) ? "Favorites" : recent.includes(name) ? "Recent" : "All models";
-      if (!grouped && group !== section) { list.append(el("h3", "model-heading", group)); section = group; }
-      list.append(modelRow(name, listed, null, i));
+      if (row.section !== section) {
+        list.append(el("h3", "model-heading", row.section));
+        section = row.section;
+      }
+      list.append(modelRow(row, i));
     });
-    if (view.models && !view.models.length && !typed) {
-      list.append(el("p", "empty", "This service does not list its models. Type a model's name to use it."));
+
+    const anyLoading = loadingConnections || allConnections.some((c) => connectionModelsCache.get(c.id)?.state === "loading");
+    if (!shown.length && anyLoading) {
+      list.append(el("p", "empty", "Loading models…"));
+    } else if (!shown.length && !typed) {
+      list.append(el("p", "empty", view.modelsError || "No models found. Type a model name to use it."));
+    } else if (anyLoading) {
+      list.append(el("p", "empty", "Syncing all providers…"));
     }
-    // The same filter over the other connections' groups, each fetched on its own below. Groups are drawn in the
-    // order their answers arrived, the still-loading ones below: a late answer appends its rows, it never inserts
-    // them above rows already shown (a click aimed at one row then cannot land on another).
-    groups.replaceChildren();
-    const settled = groupOrder.filter((connection) => groupData.get(connection.id)?.state !== "loading");
-    settled.sort((x, y) => groupData.get(x.id).seq - groupData.get(y.id).seq);
-    const loading = groupOrder.filter((connection) => groupData.get(connection.id)?.state === "loading");
-    const order = [...settled, ...loading];
-    order.forEach((connection) => {
-      const data = groupData.get(connection.id);
-      const group = el("div", "model-group");
-      group.setAttribute("role", "group");
-      if (data.state === "loading") {
-        group.append(el("p", "empty", "Loading models…"));
-      } else if (data.state === "setup") {
-        group.append(el("p", "empty", "Add a key or sign in under Settings → Models."));
-      } else if (data.state === "error") {
-        group.append(el("p", "empty", data.message));   // the server's message, not a silent disappearance
-      } else {
-        const listed = new Set(data.models);
-        if (!listed.size && data.current) listed.add(data.current);
-        group.append(...ordered(connection, listed).filter(matches).map((name) => {
-          const index = shown.length;
-          shown.push({ name, connection });
-          return modelRow(name, listed.has(name), connection, index);
-        }));
-        if (!data.models.length && !q) group.append(el("p", "empty", "This connection lists no models."));
-      }
-      if (!group.childElementCount) return;              // the search filtered the group out, heading included
-      const heading = el("h3", "model-heading", connection.name);
-      heading.id = `model-group-${connection.id}`;      // the group is named by its heading, so a screen reader
-      group.prepend(heading);                            // tells apart the same model id in different groups
-      group.setAttribute("aria-labelledby", heading.id);
-      groups.append(group);
-    });
-    // The highlight is the row it was on (name and connection) across same-query redraws. Otherwise — the query
-    // changed, the row is gone, or nothing was highlighted yet — the initial rule: a namesake in another
-    // connection's group is never what Enter picks right after opening the panel.
-    at = prev ? shown.findIndex((row) => row.name === prev.name && row.connection === prev.connection) : -1;
+
+    at = prev ? shown.findIndex((r) => r.name === prev.name && (r.connection?.id || "") === (prev.connection?.id || "")) : -1;
     if (at < 0) {
-      // An exact id the default connection lists keeps main's behaviour (Enter picks it there); only without
-      // one does an exact id another connection lists win — still over "Use “id”" and prefix matches.
-      const exactMain = q ? shown.findIndex((row) => !row.connection && available.has(row.name)
-        && row.name.toLowerCase() === q) : -1;
-      const exactGroup = q ? shown.findIndex((row) => row.connection && row.name.toLowerCase() === q) : -1;
-      if (exactMain >= 0) at = exactMain;
-      else if (exactGroup >= 0) at = exactGroup;
-      else {
-        const first = shown.findIndex((row) => !row.connection);
-        at = q ? (shown.length ? 0 : -1)
-          : Math.max(shown.findIndex((row) => row.name === now && !row.connection), first >= 0 ? first : -1);
-      }
+      const exact = q ? shown.findIndex((r) => r.listed && r.name.toLowerCase() === q) : -1;
+      if (exact >= 0) at = exact;
+      else if (q) at = shown.length ? 0 : -1;
+      else at = Math.max(shown.findIndex((r) => r.name === now && (!r.connection || r.connection.id === activeConnId())), shown.length ? 0 : -1);
     }
     lastQuery = q;
     mark();
   };
+
   search.addEventListener("input", draw);
   search.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
@@ -4737,16 +4764,14 @@ function pickModelAndEffort() {
     } else if (event.key === "Enter") {
       event.preventDefault();
       const pick = shown[at];
-      if (pick) {
-        if (pick.connection) chooseConnectionModel(pick.connection, pick.name);
-        else chooseModel(pick.name);
-      }
+      if (pick) chooseModel(pick.name, pick.connection);
     } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d") {
       event.preventDefault();
-      const button = [...list.querySelectorAll("button"), ...groups.querySelectorAll("button")][at];
+      const button = [...list.querySelectorAll("button")][at];
       if (shown[at] && button?.querySelector(".star")) toggleFavorite(shown[at].name, shown[at].connection);
     }
   });
+
   const efforts = el("div", "efforts");
   efforts.append(el("span", "sub", "Reasoning effort"));
   {
@@ -4765,90 +4790,67 @@ function pickModelAndEffort() {
     efforts.append(row);
   }
   pop.append(search, list, efforts);
+
   const place = () => {
     const box = anchor.getBoundingClientRect();
     const room = Math.max(box.top, innerHeight - box.bottom) - 16;
-    if (groupOrder.length) {
-      // With groups, both boxes share the room: the list keeps at least 120px and the groups get the rest, up to
-      // 220px. Their heights are fixed from here on, so the panel's size and position stay put while the groups
-      // load and answers only fill the reserved space.
-      const fixed = pop.offsetHeight - list.offsetHeight - groups.offsetHeight;
-      const budget = room - fixed;
-      groups.style.height = `${Math.max(0, Math.min(220, budget - 120))}px`;
-      list.style.maxHeight = `${Math.max(120, Math.min(340, budget - groups.offsetHeight))}px`;
-    } else {
-      list.style.maxHeight = `${Math.max(120, Math.min(340, room - (pop.offsetHeight - list.offsetHeight)))}px`;
-    }
+    list.style.maxHeight = `${Math.max(140, Math.min(360, room - (pop.offsetHeight - list.offsetHeight)))}px`;
     const below = box.bottom + 6 + pop.offsetHeight < innerHeight;
     const left = Math.min(Math.max(box.right - pop.offsetWidth, 8), innerWidth - pop.offsetWidth - 8);
     pop.style.left = `${left}px`;
     pop.style.top = `${below ? box.bottom + 6 : Math.max(box.top - pop.offsetHeight - 6, 8)}px`;
     growFrom(pop, box, left, below);
   };
+
   draw();
   document.body.append(pop);
   place();
   search.focus({ preventScroll: true });
   watchMenu(pop, anchor);
+
+  // Refresh current session/default models AND every configured connection in parallel (in BOTH new and existing chats!)
   prefetchModels().then(() => { if (pop.isConnected) { draw(); place(); } });
-  if (!view.session) {
-    // The other saved connections' models, one request per connection so a slow one does not hold the others
-    // back — the default list's own request included. Only this panel's latest answers are drawn (guarded like
-    // prefetchModels is), so an answer arriving after the panel was closed or reopened, or after the context
-    // changed, is dropped.
-    const context = modelsContext();
-    const loadGroups = async () => {
-      const current = () => pop.isConnected && modelsContext() === context;
-      const appendGroups = () => {
-        groups.setAttribute("role", "listbox");
-        groups.setAttribute("aria-label", "Other connections' models");
-        pop.insertBefore(groups, efforts);
-        search.setAttribute("aria-controls", "model-list model-groups");
-      };
-      let overview;
-      try {
-        overview = await api("/api/workbench/connections");
-      } catch (err) {
-        if (current()) {
-          appendGroups();
-          groups.append(el("p", "empty", err.message));
-          place();
-        }
-        return;
-      }
-      if (!current()) return;
-      // Every overview item is a real connection (Settings' "Your connections" lists them all, the legacy
-      // "current" profile included); only the active one is already the default list above.
-      const others = (overview.items || []).filter((item) => item.id !== overview.active);
-      if (!others.length) return;                     // one connection: the panel is exactly as before
-      mainName = (overview.items || []).find((item) => item.id === overview.active)?.name || "";
-      groupOrder = others;
-      others.forEach((connection) => {
-        // Without credentials its list cannot be fetched — except an OpenAI-compatible service, which lists
-        // without a key (the same rule ui._fetch_models uses; its route error, if any, shows inline).
-        const canList = connection.credential?.ready || connection.config.provider === "openai-chat";
-        groupData.set(connection.id, canList ? { state: "loading" } : { state: "setup", seq: seq++ });
-      });
-      appendGroups();
+  const loadAllConnections = async () => {
+    try {
+      const overview = await api("/api/workbench/connections");
+      if (!pop.isConnected) return;
+      allConnections = overview.items || [];
+      loadingConnections = false;
       draw();
       place();
-      others.forEach((connection) => {
-        if (groupData.get(connection.id).state !== "loading") return;
-        const own = () => current() && groupData.get(connection.id)?.state === "loading";
-        fetchConnectionModels(connection.id).then((got) => {
-          if (!own()) return;
-          groupData.set(connection.id, { state: "ready", models: got.models || [], current: got.current,
-                                         seq: seq++ });
-          draw();                                      // the layout is fixed: answers only fill their group's rows
-        }).catch((err) => {
-          if (!own()) return;
-          groupData.set(connection.id, { state: "error", message: err.message, seq: seq++ });
-          draw();
-        });
-      });
-    };
-    loadGroups();
-  }
+      await Promise.all(allConnections.map(async (conn) => {
+        const canList = conn.credential?.ready || conn.config?.provider === "openai-chat";
+        if (!canList) {
+          connectionModelsCache.set(conn.id, { state: "setup", models: [], current: conn.config?.model || conn.default_model });
+          return;
+        }
+        const prev = connectionModelsCache.get(conn.id);
+        if (!prev?.models?.length) {
+          connectionModelsCache.set(conn.id, { state: "loading", models: prev?.models || [], current: conn.config?.model || conn.default_model });
+          if (pop.isConnected) draw();
+        }
+        try {
+          const got = await fetchConnectionModels(conn.id);
+          connectionModelsCache.set(conn.id, { state: "ready", models: got.models || [], current: got.current });
+          if (got.efforts && typeof got.efforts === "object") {
+            view.modelEfforts = { ...(view.modelEfforts || {}), ...got.efforts };
+          }
+        } catch (err) {
+          connectionModelsCache.set(conn.id, {
+            state: "error",
+            models: prev?.models || [],
+            current: conn.config?.model || conn.default_model,
+            message: err.message,
+          });
+        }
+        if (pop.isConnected) { draw(); place(); }
+      }));
+    } catch (_) {
+      loadingConnections = false;
+      if (pop.isConnected) draw();
+    }
+  };
+  loadAllConnections();
 }
 
 function pickEffort(anchor) {

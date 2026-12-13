@@ -1393,7 +1393,12 @@ class Handler(BaseHTTPRequestHandler):
             if action == "suggestion":
                 return c.suggest(str(data.get("turn") or ""), cancel=data.get("cancel") is True)
             if action == "config":
-                c.configure(str(data.get("key")), data.get("value"))
+                conn_id = data.get("connection_id")
+                c.configure(
+                    str(data.get("key")),
+                    data.get("value"),
+                    connection_id=str(conn_id).strip() if isinstance(conn_id, str) and conn_id.strip() else None,
+                )
                 return {"state": c.state()}
             if action == "title":
                 session.set_title(c.dir, " ".join(str(data.get("title") or "").split())[:200])
