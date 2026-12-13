@@ -3968,9 +3968,61 @@ function attach(files, asPaths = false) {
         }
         continue;
       }
-      attachmentReads.push({ key, name: file.name, error: "Requires a local file path" });
-      toast(`${file.name}: only images and text files go with a message here. Put it in the project and mention `
-        + "it with @, or attach it as a local file in the desktop app");
+      const read = { key, name: file.name || "file", image: false };
+      attachmentReads.push(read);
+      const binLimit = 100e6;
+      if (file.size > binLimit) {
+        read.error = `Too large · limit ${fileSize(binLimit)}`;
+        continue;
+      }
+      const params = new URLSearchParams({ name: file.name || "upload.bin" });
+      if (view.session) params.set("session", view.session);
+      else if (view.cwd) params.set("cwd", view.cwd);
+      fetch(`/api/upload?${params.toString()}`, {
+        method: "POST",
+        headers: { ...window.freehandAuthHeaders(), "Content-Type": "application/octet-stream" },
+        body: file,
+      }).then((resp) => readResponse(resp)).then((res) => {
+        if (read.cancelled) return;
+        const attached = {
+          name: res.name || file.name,
+          size: res.size ?? file.size,
+          path: res.path,
+          ...(res.extracted_dir ? { extracted_dir: res.extracted_dir, extracted_files: res.extracted_files || 0 } : {}),
+          ...(res.video_summary ? { video_summary: res.video_summary, is_video: true } : {}),
+        };
+        if (!texts.some((f) => f.path === attached.path)) texts.push(attached);
+        if (res.is_video && Array.isArray(res.frames_inline) && res.frames_inline.length) {
+          const room = Math.max(0, 8 - images.length);
+          for (const frame of res.frames_inline.slice(0, room)) {
+            if (!frame.data) continue;
+            images.push({
+              name: frame.name || "frame.jpg",
+              size: frame.size || 0,
+              data: frame.data,
+              url: `data:image/jpeg;base64,${frame.data}`,
+            });
+          }
+          draftImages[key] = images;
+        }
+        draftFiles[key] = texts;
+        attachmentReads.splice(attachmentReads.indexOf(read), 1);
+        if (res.is_video) {
+          const fcount = Array.isArray(res.frames_inline) ? res.frames_inline.length : 0;
+          const hasTx = Boolean(res.video?.transcript?.text);
+          const hasAudio = Boolean(res.video?.has_audio);
+          const audioNote = hasTx ? " + speech transcribed" : (hasAudio ? " + audio analyzed" : " (no audio)");
+          toast(`${attached.name} ready — ${fcount} frame${fcount === 1 ? "" : "s"}${audioNote}`);
+        } else if (res.extracted_dir) {
+          toast(`${attached.name} uploaded & extracted (${res.extracted_files} files)`);
+        } else if (res.extract_warning) {
+          toast(`${attached.name} uploaded (${res.extract_warning})`);
+        } else {
+          toast(`${attached.name} uploaded to ${res.path}`);
+        }
+      }).catch((err) => {
+        if (!read.cancelled) read.error = err.message || "Could not upload this file";
+      }).finally(() => { saveDrafts(); if (draftKey() === key) drawThumbs(); });
       continue;
     }
     const read = { key, name: file.name || "image", image };
@@ -4005,6 +4057,10 @@ function attach(files, asPaths = false) {
 // Keep the existing model-facing representation: local paths, or text contents fenced under their name.
 function withFiles(text, files) {
   const blocks = files.map((f) => {
+    if (f.video_summary) return f.video_summary;
+    if (f.path && f.extracted_dir) {
+      return `Uploaded ZIP archive: ${quotePath(f.path)} (extracted to ${quotePath(f.extracted_dir + "/")} — ${f.extracted_files || 0} files)`;
+    }
     if (f.path) return quotePath(f.path);
     const longest = Math.max(2, ...[...f.text.matchAll(/`+/g)].map((m) => m[0].length));
     const fence = "`".repeat(longest + 1);

@@ -31,6 +31,7 @@ import tempfile
 import threading
 import time
 import urllib.parse
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -65,6 +66,9 @@ PING_S = 15.0                  # a comment line this often keeps an idle event s
 TICKET_TTL_S = 1800.0          # a short-lived, path-scoped ticket for URLs that cannot carry an Authorization header
 TICKET_ROUTES = frozenset({"images", "queued-images", "file", "pdf", "events"})
 BODY_MAX = 64_000_000          # a message may carry a few images
+UPLOAD_MAX = 100 * 1024 * 1024
+ZIP_MAX_FILES = 2000
+ZIP_MAX_UNCOMPRESSED = 150 * 1024 * 1024
 IMAGE_MAX = 4_000_000          # what the terminal interface accepts for one image
 FILES_MAX = 20000              # files looked through for an @ mention
 # what the page may change in config.json, and the values each takes (None: back to the default)
@@ -771,6 +775,68 @@ def unexpected(exc: Exception) -> dict[str, Any]:
             "detail": f"{exc.__class__.__name__}: {exc}"[:2000], "code": "error"}
 
 
+
+
+def _safe_upload_name(raw: str) -> str:
+    base = Path((raw or "").replace("\\", "/")).name
+    base = re.sub(r"[^A-Za-z0-9._ -]+", "_", base).strip(" .")
+    if not base:
+        return "upload.bin"
+    return base[:180]
+
+
+def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> tuple[int, str | None]:
+    """Safely extract *zip_path* into *dest_dir* with zip-slip, symlink, and zip-bomb guards."""
+    import shutil as _shutil
+
+    if dest_dir.exists():
+        _shutil.rmtree(dest_dir, ignore_errors=True)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    resolved_root = dest_dir.resolve()
+    extracted = 0
+    total_bytes = 0
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            members = zf.infolist()
+            if len(members) > ZIP_MAX_FILES:
+                return 0, f"Archive has too many entries ({len(members)} > {ZIP_MAX_FILES}); kept as .zip only."
+            for info in members:
+                raw_name = info.filename.replace("\\", "/")
+                if not raw_name or raw_name.startswith("__MACOSX/") or "/__MACOSX/" in raw_name:
+                    continue
+                if raw_name.startswith("/") or ":" in raw_name.split("/")[0]:
+                    return 0, f"Blocked unsafe absolute path in archive: {raw_name}"
+                parts = [pt for pt in raw_name.split("/") if pt not in ("", ".")]
+                if not parts or any(pt == ".." for pt in parts):
+                    return 0, f"Blocked unsafe traversal path in archive: {raw_name}"
+                # Block symlinks inside zip archives
+                mode = (info.external_attr >> 16) & 0o170000
+                if mode == 0o120000:
+                    return 0, f"Blocked symlink entry in archive: {raw_name}"
+                target = (resolved_root / Path(*parts)).resolve()
+                try:
+                    target.relative_to(resolved_root)
+                except ValueError:
+                    return 0, f"Blocked path escape in archive: {raw_name}"
+                if info.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info, "r") as src, open(target, "wb") as dst:
+                    while True:
+                        chunk = src.read(65536)
+                        if not chunk:
+                            break
+                        total_bytes += len(chunk)
+                        if total_bytes > ZIP_MAX_UNCOMPRESSED:
+                            return 0, "Archive exceeds 150 MB uncompressed limit; kept as .zip only."
+                        dst.write(chunk)
+                extracted += 1
+    except (zipfile.BadZipFile, RuntimeError, OSError) as exc:
+        return 0, f"Could not auto-extract archive ({exc}); kept as .zip."
+    return extracted, None
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "freehand"
     protocol_version = "HTTP/1.1"
@@ -794,8 +860,12 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin not in self.own_origin():
             return False
-        if changing and (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
-            return False                              # a plain form posted from another page cannot be JSON
+        if changing:
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+            req_path = urllib.parse.urlsplit(self.path).path
+            allowed_ctypes = ("application/json", "application/octet-stream") if req_path == "/api/upload" else ("application/json",)
+            if ctype not in allowed_ctypes:
+                return False                          # a plain form posted from another page cannot send these types
         if not changing and query:
             ticket = str(query.get("ticket") or "")
             if ticket and self.hub.ticket_allows(ticket, path):
@@ -1147,7 +1217,13 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error": "This request did not come from Freehand's own page.", "code": "forbidden"}, 403)
             return
         try:
-            self.json(self.post([p for p in urllib.parse.urlsplit(self.path).path.split("/") if p], self.body()))
+            url = urllib.parse.urlsplit(self.path)
+            parts = [p for p in url.path.split("/") if p]
+            if parts == ["api", "upload"]:
+                query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+                self.json(self.handle_binary_upload(query))
+                return
+            self.json(self.post(parts, self.body()))
         except ApiError as exc:
             if exc.status in (400, 413):              # perhaps refused before the body was read: as above
                 self.close_connection = True
@@ -1158,6 +1234,89 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error": str(exc), "code": "refused", "detail": getattr(exc, "detail", "")}, 409)
         except Exception as exc:  # noqa: BLE001
             self.json(unexpected(exc), 500)
+
+    def handle_binary_upload(self, query: dict[str, str]) -> dict[str, Any]:
+        """Stream a binary file (e.g. .zip, .pdf, .glb) into <workspace>/uploads/ and auto-extract safe .zip files."""
+        raw_len = (self.headers.get("Content-Length") or "0").strip()
+        try:
+            n = int(raw_len)
+        except ValueError:
+            raise ApiError(400, "Invalid Content-Length header.") from None
+        if n <= 0:
+            raise ApiError(400, "Empty file upload.")
+        if n > UPLOAD_MAX:
+            raise ApiError(413, f"File is too large (limit {UPLOAD_MAX // (1024 * 1024)} MB).")
+
+        sid = str(query.get("session") or "").strip()
+        target_cwd: Path | None = None
+        if sid:
+            try:
+                target_cwd = self.hub.controller(sid).cwd
+            except Exception:  # noqa: BLE001
+                target_cwd = None
+        if target_cwd is None:
+            target_cwd = self.hub.location(query) or self.hub.cwd
+        uploads_dir = Path(target_cwd) / "uploads"
+        uploads_dir.mkdir(parents=True, exist_ok=True)
+
+        safe_name = _safe_upload_name(query.get("name") or "upload.bin")
+        dest_path = uploads_dir / safe_name
+        fd, tmp_name = tempfile.mkstemp(prefix=".upload.", suffix=".tmp", dir=str(uploads_dir))
+        remaining = n
+        written = 0
+        try:
+            with os.fdopen(fd, "wb") as dst:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+                    written += len(chunk)
+                    remaining -= len(chunk)
+                dst.flush()
+            if written == 0:
+                raise ApiError(400, "Empty file upload.")
+            os.replace(tmp_name, dest_path)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+
+        rel_path = f"uploads/{safe_name}"
+        result: dict[str, Any] = {
+            "ok": True,
+            "name": safe_name,
+            "size": written,
+            "path": rel_path,
+            "is_zip": safe_name.lower().endswith(".zip"),
+        }
+        if result["is_zip"] and query.get("extract", "1") != "0":
+            stem = _safe_upload_name(Path(safe_name).stem) or "archive"
+            extract_dir = uploads_dir / stem
+            count, warn = _safe_extract_zip(dest_path, extract_dir)
+            if warn:
+                result["extract_warning"] = warn
+            elif count > 0:
+                result["extracted_dir"] = f"uploads/{stem}"
+                result["extracted_files"] = count
+
+        from freehand.runtime import video_ingest
+        if video_ingest.is_video_filename(safe_name):
+            stem = _safe_upload_name(Path(safe_name).stem) or "video"
+            vdir = uploads_dir / f"{stem}_video"
+            vpack = video_ingest.ingest_video(
+                dest_path,
+                vdir,
+                rel_video_path=rel_path,
+                rel_out_dir=f"uploads/{stem}_video",
+            )
+            result["is_video"] = True
+            result["video"] = vpack["video"]
+            result["frames_inline"] = vpack["frames_inline"]
+            result["video_summary"] = vpack["video_summary"]
+        return result
 
     def post(self, parts: list[str], data: dict[str, Any]) -> dict[str, Any]:
         hub = self.hub
