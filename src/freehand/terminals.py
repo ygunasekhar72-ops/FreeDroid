@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from freehand.runtime import mobile_sandbox
+from freehand.runtime import advanced_terminal, mobile_sandbox
 
 
 class Terminal:
@@ -31,7 +31,9 @@ class Terminal:
         try:
             os.set_blocking(self.fd, False)
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
-            shell = os.environ.get("SHELL") or ("/system/bin/sh" if Path("/system/bin/sh").exists() else "/bin/bash")
+            adv = advanced_terminal.is_advanced_terminal_enabled()
+            self.mode = "advanced" if adv else "standard"
+            shell = ("/bin/bash" if (adv and Path("/bin/bash").is_file()) else None) or os.environ.get("SHELL") or ("/system/bin/sh" if Path("/system/bin/sh").exists() else "/bin/bash")
             env = {**mobile_sandbox.scrub_sandbox_env(dict(os.environ)), "TERM": "xterm-256color", "COLORTERM": "truecolor"}
             if os.environ.get("FREEHAND_MOBILE_ANDROID") == "1":
                 if mobile_sandbox.is_proot_configured():
@@ -41,9 +43,13 @@ class Terminal:
                     command = [
                         proot_bin, "-r", rootfs, "-0", "--link2symlink",
                         "-b", "/dev", "-b", "/proc", "-b", "/sys",
-                        "-b", f"{work_path}:/workspace", "-w", "/workspace",
-                        "/bin/sh", "-l",
+                        "-b", f"{work_path}:/workspace",
                     ]
+                    if adv:
+                        for host_src, guest_dst in advanced_terminal.enabled_toolpack_binds():
+                            command += ["-b", f"{host_src}:{guest_dst}"]
+                    proot_shell = advanced_terminal.preferred_proot_shell(rootfs, advanced=adv)
+                    command += ["-w", "/workspace", proot_shell, "-l"]
                 else:
                     command = [shell]
             else:
@@ -82,7 +88,7 @@ class Terminal:
 
     def read(self, after: int = 0) -> dict[str, Any]:
         with self.lock:
-            return {"id": self.id, "cwd": self.cwd, "owner": self.owner, "started": self.started, "name": self.name,
+            return {"id": self.id, "cwd": self.cwd, "owner": self.owner, "started": self.started, "name": self.name, "mode": self.mode,
                     "output": self.output[max(0, after - self.offset):], "reset": after < self.offset,
                     "cursor": self.offset + len(self.output), "exit": self.process.poll()}
 
@@ -90,8 +96,9 @@ class Terminal:
         if self.process.poll() is not None:
             raise ValueError("This terminal has exited. Start a new terminal.")
         data = text.encode()
-        if len(data) > 65536:
-            raise ValueError("Terminal input is limited to 64 KB.")
+        limit = advanced_terminal.pty_paste_limit_bytes()
+        if len(data) > limit:
+            raise ValueError(f"Terminal input is limited to {limit // 1024} KB.")
         deadline = time.monotonic() + 2
         while data:
             if time.monotonic() >= deadline:

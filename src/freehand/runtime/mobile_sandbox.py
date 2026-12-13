@@ -103,12 +103,23 @@ def scrub_sandbox_env(
         if any(fnmatch.fnmatchcase(ku, pat) for pat in patterns):
             continue
         out[k] = v
+    from freehand.runtime import advanced_terminal
+    adv = advanced_terminal.is_advanced_terminal_enabled()
     if is_proot_configured():
-        out["PATH"] = ALPINE_PATH
+        rootfs = os.environ["FREEHAND_PROOT_ROOTFS"].strip()
+        out["PATH"] = advanced_terminal.build_advanced_path(for_proot=True) if adv else ALPINE_PATH
         out["HOME"] = "/root"
-        out["SHELL"] = "/bin/sh"
+        out["SHELL"] = advanced_terminal.preferred_proot_shell(rootfs, advanced=adv)
         out.pop("LD_PRELOAD", None)
         out.pop("LD_LIBRARY_PATH", None)
+    elif adv:
+        out["PATH"] = advanced_terminal.build_advanced_path(for_proot=False)
+    if adv:
+        out["FREEHAND_TERMINAL_MODE"] = "advanced"
+        out.setdefault("LANG", "C.UTF-8")
+        out.setdefault("LC_ALL", "C.UTF-8")
+        out["PAGER"] = "cat"
+        out["GIT_TERMINAL_PROMPT"] = "0"
     return out
 
 
@@ -138,8 +149,14 @@ def build_sandbox_argv(
         if session_dir:
             sess_path = str(Path(session_dir).resolve())
             argv += ["-b", f"{sess_path}:{sess_path}"]
-        # Always use Alpine's /bin/sh inside proot (never host Android /system/bin/sh)
-        argv += ["/bin/sh", "-c", cmd]
+        from freehand.runtime import advanced_terminal
+        adv = advanced_terminal.is_advanced_terminal_enabled()
+        if adv:
+            for host_src, guest_dst in advanced_terminal.enabled_toolpack_binds():
+                argv += ["-b", f"{host_src}:{guest_dst}"]
+        proot_shell = advanced_terminal.preferred_proot_shell(rootfs, advanced=adv)
+        # Always use Alpine's shell inside proot (never host Android /system/bin/sh)
+        argv += [proot_shell, "-c", cmd]
         return argv, work_path
 
     if os.environ.get("FREEHAND_MOBILE_ANDROID") == "1" and Path("/system/bin/sh").exists():

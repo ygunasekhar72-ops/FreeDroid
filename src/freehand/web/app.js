@@ -5785,6 +5785,18 @@ async function openSettings(tab = null, adding = null) {
             }, f.label);
             boxWrap.append(card(`${f.label} (${f.phase})`, f.detail, sw));
           }
+          if (snap.flag_values?.advanced_terminal) {
+            const tcWrap = el("div", "toolchain-status");
+            boxWrap.append(tcWrap);
+            api("/api/terminal/status").then((st) => {
+              if (!alive() || pane.dataset.tab !== "extensions") return;
+              const summary = `${st.available_count}/${st.total_probed} desktop tools detected · shell: ${st.preferred_shell} · timeout: ${st.default_timeout_s}s`;
+              const copyBtn = el("button", "btn", "Copy install cmd");
+              copyBtn.type = "button";
+              copyBtn.addEventListener("click", () => copy(st.install_command, "apk install command copied"));
+              tcWrap.replaceChildren(card("Advanced Terminal Status", summary, copyBtn));
+            }).catch(() => {});
+          }
           boxWrap.append(el("h3", "", "Downloadable Tool Packs"));
           for (const p of snap.packs || []) {
             const statusText = p.status === "enabled" ? "Enabled" : (p.status === "disabled" ? "Disabled" : "Not installed");

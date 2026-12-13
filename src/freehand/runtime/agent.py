@@ -1503,8 +1503,11 @@ class Agent:
         while gate is not None and not gate.wait(0.2):   # no command before the snapshot it could be undone to
             self._check_cancel()
         cmd = str(args.get("command") or "")
-        raw_timeout = args.get("timeout_s") if args.get("timeout_s") is not None else (
-            self.cfg.get("bash_timeout_s") or 120)
+        if args.get("timeout_s") is not None:
+            raw_timeout = args.get("timeout_s")
+        else:
+            from freehand.runtime import advanced_terminal as _adv_term
+            raw_timeout = _adv_term.default_bash_timeout_s(int(self.cfg.get("bash_timeout_s") or 120))
         try:
             timeout = int(float(raw_timeout))
         except (TypeError, ValueError):
