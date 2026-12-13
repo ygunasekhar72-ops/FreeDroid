@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from freehand.runtime import advanced_terminal, mobile_sandbox
+from freehand.runtime import advanced_terminal, android_storage, mobile_sandbox
 
 
 class Terminal:
@@ -48,6 +48,8 @@ class Terminal:
                     if adv:
                         for host_src, guest_dst in advanced_terminal.enabled_toolpack_binds():
                             command += ["-b", f"{host_src}:{guest_dst}"]
+                    for host_src, guest_dst in android_storage.resolve_storage_binds():
+                        command += ["-b", f"{host_src}:{guest_dst}"]
                     proot_shell = advanced_terminal.preferred_proot_shell(rootfs, advanced=adv)
                     command += ["-w", "/workspace", proot_shell, "-l"]
                 else:

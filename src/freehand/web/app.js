@@ -5797,6 +5797,25 @@ async function openSettings(tab = null, adding = null) {
               tcWrap.replaceChildren(card("Advanced Terminal Status", summary, copyBtn));
             }).catch(() => {});
           }
+          if (snap.flag_values?.android_storage_saf || snap.flag_values?.android_storage_full) {
+            const stWrap = el("div", "storage-status");
+            boxWrap.append(stWrap);
+            api("/api/storage/status").then((st) => {
+              if (!alive() || pane.dataset.tab !== "extensions") return;
+              const mounts = (st.active_mounts || []).map((m) => m.guest).join(", ") || "none mounted yet";
+              const permTxt = st.permission_granted ? "Granted" : "Not granted";
+              const note = st.warnings?.length ? ` · ${st.warnings[0]}` : "";
+              const detail = `Active mounts: ${mounts} · All-Files permission: ${permTxt}${note}`;
+              const controls = [];
+              if (st.full_enabled && !st.permission_granted && window.AndroidFreehand?.requestStoragePermission) {
+                const grantBtn = el("button", "btn", "Grant permission");
+                grantBtn.type = "button";
+                grantBtn.addEventListener("click", () => window.AndroidFreehand.requestStoragePermission());
+                controls.push(grantBtn);
+              }
+              stWrap.replaceChildren(card("Android Storage Status", detail, ...controls));
+            }).catch(() => {});
+          }
           boxWrap.append(el("h3", "", "Downloadable Tool Packs"));
           for (const p of snap.packs || []) {
             const statusText = p.status === "enabled" ? "Enabled" : (p.status === "disabled" ? "Disabled" : "Not installed");

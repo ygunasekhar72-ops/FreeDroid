@@ -37,7 +37,7 @@ from typing import Any
 
 from freehand import __version__, connections, export, mcp, modelicons, session, toolpacks, usercommands, web_helpers as ui, workbench
 from freehand.control import IMAGES_MAX, ControlError, Controller, history
-from freehand.runtime import advanced_terminal, mobile_guard
+from freehand.runtime import advanced_terminal, android_storage, mobile_guard
 from freehand.html_preview import HTML_FILES, HTMLPreviews
 from freehand.runtime import auth, providers
 from freehand.runtime.agent import plan_signs
@@ -953,6 +953,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json(hub.toolpacks.snapshot())
         elif parts == ["api", "terminal", "status"]:
             self.json(advanced_terminal.detect_toolchain_status(hub.toolpacks.root))
+        elif parts == ["api", "storage", "status"]:
+            self.json(android_storage.storage_status(hub.toolpacks.root))
         elif parts == ["api", "search"]:
             q = str(query.get("q") or "")[:200]
             self.json({"hits": hub.search(q), "projects": hub.found_projects(q, hub.location(query))})
@@ -1165,6 +1167,15 @@ class Handler(BaseHTTPRequestHandler):
             return {"id": hub.create(hub.location(data), data.get("worktree")).dir.name}
         if parts == ["api", "projects"]:
             return {"path": hub.list_project(data.get("path"), not data.get("remove"))}
+        if parts == ["api", "storage", "saf"]:
+            try:
+                if data.get("clear") is True:
+                    return android_storage.clear_saf_folder(hub.toolpacks.root)
+                return android_storage.register_saf_folder(
+                    str(data.get("path") or ""), str(data.get("label") or ""), hub.toolpacks.root
+                )
+            except android_storage.StoragePermissionError as exc:
+                raise ApiError(400, str(exc)) from None
         if parts == ["api", "toolpacks", "flag"]:
             flag_name = str(data.get("flag") or "")
             enabled = data.get("enabled")

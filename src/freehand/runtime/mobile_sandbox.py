@@ -149,11 +149,13 @@ def build_sandbox_argv(
         if session_dir:
             sess_path = str(Path(session_dir).resolve())
             argv += ["-b", f"{sess_path}:{sess_path}"]
-        from freehand.runtime import advanced_terminal
+        from freehand.runtime import advanced_terminal, android_storage
         adv = advanced_terminal.is_advanced_terminal_enabled()
         if adv:
             for host_src, guest_dst in advanced_terminal.enabled_toolpack_binds():
                 argv += ["-b", f"{host_src}:{guest_dst}"]
+        for host_src, guest_dst in android_storage.resolve_storage_binds():
+            argv += ["-b", f"{host_src}:{guest_dst}"]
         proot_shell = advanced_terminal.preferred_proot_shell(rootfs, advanced=adv)
         # Always use Alpine's shell inside proot (never host Android /system/bin/sh)
         argv += [proot_shell, "-c", cmd]
