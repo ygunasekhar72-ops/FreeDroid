@@ -1036,9 +1036,18 @@ def front_matter(text: str) -> dict[str, str]:
     return out
 
 
+MANDATORY_GAME_SKILL_NAME = "freedroid-game-quality"
+
+
+def core_skill_dirs() -> list[Path]:
+    """Always-on core built-in skill directories bundled into FreeDroid."""
+    p = Path(__file__).resolve().parent / "builtin_skills" / "core"
+    return [p] if p.is_dir() else []
+
+
 def builtin_skill_dirs() -> list[Path]:
-    """Opt-in built-in skill directories gated by Phase 1 feature flags."""
-    dirs: list[Path] = []
+    """Built-in skill directories: always-on core skills plus opt-in feature-flagged packs."""
+    dirs: list[Path] = list(core_skill_dirs())
     try:
         from freehand import toolpacks
         mgr = toolpacks.ToolPackManager()
@@ -1049,6 +1058,19 @@ def builtin_skill_dirs() -> list[Path]:
     except Exception:
         pass
     return dirs
+
+
+def _skill_display_path(f: Path) -> str:
+    """Return the path the agent should read inside its bash environment (PRoot mount on Android)."""
+    try:
+        from freehand.runtime import mobile_sandbox
+        if mobile_sandbox.is_proot_configured():
+            root = mobile_sandbox.builtin_skills_host_dir()
+            rel = f.resolve().relative_to(root)
+            return f"{mobile_sandbox.PROOT_SKILLS_MOUNT}/{rel.as_posix()}"
+    except Exception:
+        pass
+    return str(f)
 
 
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
@@ -1073,7 +1095,7 @@ def skills(cwd: Path, project: bool = True) -> list[dict[str, str]]:
                 continue
             name = meta.get("name") or f.parent.name
             found[name] = {"name": name, "description": " ".join((meta.get("description") or "").split())[:500],
-                           "path": str(f), "model_invocation": _model_invocation(meta.get("disable-model-invocation"))}
+                           "path": _skill_display_path(f), "model_invocation": _model_invocation(meta.get("disable-model-invocation"))}
     return list(found.values())
 
 
@@ -1100,8 +1122,20 @@ def context_block(cwd: Path, max_chars: int = 40000, project: bool = True,
     listed = [s for s in skills(cwd, project) if s["model_invocation"]]
     if listed:
         rows = "\n".join(f"- {s['name']}: {s['description']} ({s['path']})" for s in listed)
+        game_skill = next((s for s in listed if s["name"] == MANDATORY_GAME_SKILL_NAME), None)
+        mandatory = ""
+        if game_skill:
+            gpath = game_skill["path"]
+            refs_dir = gpath.rsplit("/", 1)[0] + "/references" if "/" in gpath else str(Path(gpath).parent / "references")
+            mandatory = (
+                "\n\nMANDATORY RULE FOR GAME TOPICS: Whenever the user's request involves a game in any way "
+                "(creating, building, improving, debugging, reviewing, or designing any 2D/3D game, browser/WebGL/Canvas game, "
+                "RPG, action/platformer/racing/puzzle game, shaders, game physics, lighting, water, animations, game assets, "
+                f"or playable world), you MUST read {gpath} BEFORE planning or writing any code, and then progressively "
+                f"read the relevant guides inside {refs_dir} as directed by SKILL.md. Do NOT skip this step."
+            )
         parts.append("<skills>\nInstructions the person keeps for particular kinds of task, one file each. Read a "
-                     f"file when your task matches its description.\n{rows}\n</skills>")
+                     f"file when your task matches its description.\n{rows}{mandatory}\n</skills>")
     from freehand import mcp
     names = list(mcp.servers(load_settings())) if mcp_names is None else mcp_names
     if names:

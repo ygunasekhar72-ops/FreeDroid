@@ -1033,12 +1033,20 @@ class Handler(BaseHTTPRequestHandler):
             enabled = hub.toolpacks.get_flag("skills_3d_game")
             loaded = []
             if enabled:
-                for root in session.builtin_skill_dirs():
-                    for f in sorted(root.glob("*/SKILL.md")):
-                        meta = session.front_matter(f.read_text(encoding="utf-8", errors="replace")[:8000])
-                        loaded.append({"name": meta.get("name") or f.parent.name,
-                                       "description": " ".join((meta.get("description") or "").split())[:300]})
-            self.json({"enabled": enabled, "skills": loaded, "tools": ["freehand.tools.mesh3d"] if enabled else []})
+                opt_root = Path(session.__file__).resolve().parent / "builtin_skills" / "3d_game"
+                for f in sorted(opt_root.glob("*/SKILL.md")) if opt_root.is_dir() else []:
+                    meta = session.front_matter(f.read_text(encoding="utf-8", errors="replace")[:8000])
+                    loaded.append({"name": meta.get("name") or f.parent.name,
+                                   "description": " ".join((meta.get("description") or "").split())[:300]})
+            core_loaded = []
+            for root in session.core_skill_dirs():
+                for f in sorted(root.glob("*/SKILL.md")):
+                    meta = session.front_matter(f.read_text(encoding="utf-8", errors="replace")[:8000])
+                    core_loaded.append({"name": meta.get("name") or f.parent.name,
+                                        "description": " ".join((meta.get("description") or "").split())[:300],
+                                        "mandatory": (meta.get("name") or f.parent.name) == session.MANDATORY_GAME_SKILL_NAME})
+            self.json({"enabled": enabled, "skills": loaded, "core_skills": core_loaded,
+                       "tools": ["freehand.tools.mesh3d"] if enabled else []})
         elif parts == ["api", "nedo", "status"]:
             from freehand.integrations import nedo_bridge
             self.json(nedo_bridge.nedo_status(hub.toolpacks.root))

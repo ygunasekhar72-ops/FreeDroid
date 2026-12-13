@@ -57,6 +57,8 @@ SECRET_REGEXES: tuple[re.Pattern[str], ...] = (
 )
 
 REDACTED = "[REDACTED_SECRET]"
+PROOT_SKILLS_MOUNT = "/opt/freedroid-skills"
+
 ALPINE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 ALPINE_BIN_DIRS: tuple[str, ...] = (
     "usr/local/sbin",
@@ -66,6 +68,11 @@ ALPINE_BIN_DIRS: tuple[str, ...] = (
     "sbin",
     "bin",
 )
+
+
+def builtin_skills_host_dir() -> Path:
+    """Host directory containing static read-only built-in skills bundled with FreeDroid."""
+    return (Path(__file__).resolve().parent.parent / "builtin_skills").resolve()
 
 
 def is_proot_configured() -> bool:
@@ -149,6 +156,9 @@ def build_sandbox_argv(
         if session_dir:
             sess_path = str(Path(session_dir).resolve())
             argv += ["-b", f"{sess_path}:{sess_path}"]
+        skills_dir = builtin_skills_host_dir()
+        if skills_dir.is_dir():
+            argv += ["-b", f"{skills_dir}:{PROOT_SKILLS_MOUNT}"]
         from freehand.runtime import advanced_terminal, android_storage
         adv = advanced_terminal.is_advanced_terminal_enabled()
         if adv:
@@ -191,6 +201,11 @@ def build_sandbox_exec_argv(
             "-b", f"{work_path}:/workspace",
         ]
         seen: set[tuple[str, str]] = {(work_path, "/workspace")}
+        skills_dir = builtin_skills_host_dir()
+        if skills_dir.is_dir():
+            pair = (str(skills_dir), PROOT_SKILLS_MOUNT)
+            seen.add(pair)
+            argv += ["-b", f"{pair[0]}:{pair[1]}"]
         for host_src, guest_dst in extra_binds:
             pair = (str(Path(host_src).resolve()), str(guest_dst))
             if pair not in seen:

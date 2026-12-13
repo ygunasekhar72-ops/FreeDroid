@@ -12,8 +12,8 @@ android {
         applicationId = "com.freehand.mobile"
         minSdk = 28
         targetSdk = 35
-        versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 8)
-        versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.6")
+        versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 9)
+        versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.7")
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
