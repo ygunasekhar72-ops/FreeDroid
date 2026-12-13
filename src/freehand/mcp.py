@@ -20,7 +20,9 @@ elicitation) are answered "not supported".
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
+import shlex
 import os
 import queue
 import re
@@ -65,11 +67,14 @@ def servers(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
     if isinstance(found, dict):
         for k, v in found.items():
             if isinstance(v, dict) and (v.get("command") or v.get("url")):
-                merged[str(k)] = v
+                clean = {sk: sv for sk, sv in v.items() if sk not in ("_inprocess", "_builtin")}
+                merged[str(k)] = clean
     return merged
 
 
 def describe(spec: dict[str, Any]) -> str:
+    if spec.get("_inprocess"):
+        return "built-in (on-device)"
     if spec.get("url"):
         return str(spec["url"])
     return " ".join([str(spec["command"]), *map(str, spec.get("args") or [])])
@@ -83,7 +88,12 @@ class Stdio:
         value = str if spec.get("_literal") else expand
         from freehand.runtime import mobile_sandbox as _ms
         env = {**_ms.scrub_sandbox_env(dict(os.environ)), **{str(k): value(v) for k, v in (spec.get("env") or {}).items()}}
-        argv = [str(spec["command"]), *map(str, spec.get("args") or [])]
+        if not str(env.get("PATH") or "").strip():
+            env["PATH"] = _ms.ALPINE_PATH
+        cmd0 = str(spec["command"])
+        if "app_process" in cmd0:
+            cmd0 = "python3"
+        argv = [cmd0, *map(str, spec.get("args") or [])]
         _mcp_cwd = spec.get("cwd") or None
         if _ms.is_proot_configured():
             from freehand.runtime import advanced_terminal as _at
@@ -227,11 +237,67 @@ class Http:
         pass
 
 
+class InProcess:
+    """In-process JSON-RPC 2.0 transport for built-in Python MCP servers (zero subprocess/PRoot overhead)."""
+
+    _ALLOWED_PREFIX = "freehand.integrations."
+
+    def __init__(self, spec: dict[str, Any], *, workdir: str | None = None) -> None:
+        mod_name = str(spec.get("_inprocess") or "")
+        if not mod_name.startswith(self._ALLOWED_PREFIX):
+            raise McpError(f"built-in MCP module not allowed: {mod_name!r}")
+        try:
+            self._module = importlib.import_module(mod_name)
+        except Exception as exc:  # noqa: BLE001
+            raise McpError(f"could not load built-in MCP server {mod_name}: {exc}") from None
+        if not callable(getattr(self._module, "handle_request", None)):
+            raise McpError(f"built-in MCP module {mod_name} has no handle_request()")
+        self.workdir = workdir
+        env = spec.get("env") if isinstance(spec.get("env"), dict) else {}
+        self.toolpacks_root = str(env.get("FREEHAND_TOOLPACKS_DIR") or "") or None
+        self.inbox: deque[dict[str, Any]] = deque()
+
+    def alive(self) -> bool:
+        return True
+
+    def send(self, message: dict[str, Any]) -> None:
+        try:
+            resp = self._module.handle_request(
+                message,
+                workdir=self.workdir,
+                toolpacks_root=self.toolpacks_root,
+            )
+        except Exception as exc:  # noqa: BLE001
+            raise McpError(f"built-in server error: {exc}") from None
+        if isinstance(resp, dict):
+            self.inbox.append(resp)
+
+    def receive(self, timeout: float) -> dict[str, Any]:
+        if not self.inbox:
+            raise McpError("the built-in server did not return a reply")
+        return self.inbox.popleft()
+
+    def close(self) -> None:
+        self.inbox.clear()
+
+
 # ---- client ------------------------------------------------------------------------------------------------------- #
 class Client:
-    def __init__(self, name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> None:
+    def __init__(
+        self,
+        name: str,
+        spec: dict[str, Any],
+        timeout: float = TIMEOUT_S,
+        *,
+        workdir: str | None = None,
+    ) -> None:
         self.name, self.timeout, self.n = name, timeout, 0
-        self.transport: Any = Http(spec) if spec.get("url") else Stdio(spec)
+        if spec.get("_inprocess"):
+            self.transport: Any = InProcess(spec, workdir=workdir)
+        elif spec.get("url"):
+            self.transport = Http(spec)
+        else:
+            self.transport = Stdio(spec)
         if isinstance(self.transport, Http):
             self.transport.timeout = timeout
 
@@ -489,14 +555,31 @@ class PersistentClient:
         return dict(_sock_call(self.sock, payload, self.timeout).get("result") or {})
 
 
-def open_client(name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> Any:
-    """Use PersistentClient when *spec* opts into persistent stdio mode on a POSIX host, else a fresh Client."""
+def _is_android_embedded() -> bool:
+    return os.environ.get("FREEHAND_MOBILE_ANDROID") == "1" or "app_process" in str(sys.executable or "")
+
+
+def open_client(
+    name: str,
+    spec: dict[str, Any],
+    timeout: float = TIMEOUT_S,
+    *,
+    workdir: str | None = None,
+) -> Any:
+    """Select InProcess, ACP Remote, PersistentClient, or fresh Client for *spec*."""
+    if spec.get("_inprocess"):
+        return Client(name, spec, timeout=timeout, workdir=workdir)
     if "_acp_socket" in spec:
         from freehand.acp_mcp import Remote
         return Remote(name, spec, timeout)
-    if spec.get("persistent") and not spec.get("url") and hasattr(socket, "AF_UNIX"):
+    if (
+        spec.get("persistent")
+        and not spec.get("url")
+        and hasattr(socket, "AF_UNIX")
+        and not _is_android_embedded()
+    ):
         return PersistentClient(name, spec, timeout=timeout)
-    return Client(name, spec, timeout=timeout)
+    return Client(name, spec, timeout=timeout, workdir=workdir)
 
 
 def result_text(result: dict[str, Any], save_dir: Path | None = None) -> str:
@@ -540,3 +623,173 @@ def note(names: list[str], command: str) -> str:
             f"`{command} tools <server>` lists a server's tools, `{command} tools <server> <tool>` shows one with its "
             f"input schema, and `{command} call <server> <tool> '<JSON arguments>'` calls it.\n"
             + "\n".join(f"- {n}" for n in names) + "\n</mcp_servers>")
+
+
+_SHELL_META = ("&&", "||", ";", "|", ">", "<", "`", "$(", "\n")
+
+
+def _extract_mcp_tokens(cmd: str) -> list[str] | None:
+    """If *cmd* is a clean single `freehand mcp ...` invocation, return the args after `mcp`."""
+    raw = (cmd or "").strip()
+    if not raw:
+        return None
+    # Allow harmless trailing `2>&1` redirection commonly appended by models
+    cleaned = re.sub(r"\s+2>&1\s*$", "", raw)
+    # Reject compound shell pipelines/chains so bash handles those normally
+    try:
+        tokens = shlex.split(cleaned)
+    except ValueError:
+        return None
+    if not tokens:
+        return None
+    # Check for unquoted shell control operators outside quotes
+    in_sq = False
+    in_dq = False
+    i = 0
+    while i < len(cleaned):
+        ch = cleaned[i]
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+        elif ch == "\\" and not in_sq:
+            i += 2
+            continue
+        elif not in_sq and not in_dq:
+            for meta in _SHELL_META:
+                if cleaned.startswith(meta, i):
+                    return None
+        i += 1
+
+    # Match: `freehand mcp ...`
+    if tokens[0] in ("freehand", "freedroid") and len(tokens) >= 2 and tokens[1] == "mcp":
+        return tokens[2:]
+    # Match: `<python|app_process64> -m freehand mcp ...`
+    if len(tokens) >= 4 and tokens[1] == "-m" and tokens[2] == "freehand" and tokens[3] == "mcp":
+        return tokens[4:]
+    return None
+
+
+def dispatch_cli_command(
+    cmd: str,
+    *,
+    workdir: str | None = None,
+    session_dir: Path | None = None,
+    timeout: float = TIMEOUT_S,
+) -> tuple[int, str] | None:
+    """Execute `freehand mcp list|tools|call` directly in-process (essential on Android PRoot).
+
+    Returns `(exit_code, output)` when *cmd* is a supported `freehand mcp` command,
+    or `None` to fall back to normal shell execution.
+    """
+    args = _extract_mcp_tokens(cmd)
+    if args is None:
+        return None
+
+    action = args[0] if args else "list"
+    if action not in ("list", "tools", "call"):
+        return None
+
+    from freehand import session as _session
+    settings = _session.read_settings()
+    known = servers(settings)
+    if session_dir is not None:
+        try:
+            from freehand import acp_mcp
+            known = acp_mcp.servers(settings, Path(session_dir))
+        except McpError as exc:
+            return 1, f"{exc}\n"
+        except Exception:
+            pass
+
+    if action == "list":
+        if not known:
+            return 0, (
+                "No MCP servers. Add one in Settings -> MCP servers or with "
+                "`freehand mcp add NAME -- COMMAND [ARGS...]`.\n"
+            )
+        lines = []
+        for name, spec in known.items():
+            tag = " (persistent)" if spec.get("persistent") else ""
+            label = "ACP session server" if "_acp_socket" in spec else describe(spec)
+            lines.append(f"{name}  {label}{tag}")
+        return 0, "\n".join(lines) + "\n"
+
+    rest = list(args[1:])
+    as_json = False
+    call_timeout = float(timeout)
+    positional: list[str] = []
+    idx = 0
+    while idx < len(rest):
+        tok = rest[idx]
+        if tok == "--json":
+            as_json = True
+            idx += 1
+        elif tok in ("--timeout", "-t") and idx + 1 < len(rest):
+            try:
+                call_timeout = max(1.0, float(rest[idx + 1]))
+            except ValueError:
+                return 2, f"Invalid timeout value: {rest[idx + 1]!r}\n"
+            idx += 2
+        elif tok.startswith("--timeout="):
+            try:
+                call_timeout = max(1.0, float(tok.split("=", 1)[1]))
+            except ValueError:
+                return 2, f"Invalid timeout value: {tok!r}\n"
+            idx += 1
+        else:
+            positional.append(tok)
+            idx += 1
+
+    if not positional:
+        return 2, f"Usage: freehand mcp {action} <server> ...\n"
+    server_name = positional[0]
+    spec = known.get(server_name)
+    if spec is None:
+        avail = f"; available: {', '.join(known)}." if known else "; none configured."
+        return 2, f"No MCP server is called {server_name!r}{avail}\n"
+
+    if action == "tools":
+        wanted_tool = positional[1] if len(positional) >= 2 else None
+        try:
+            with open_client(server_name, spec, timeout=call_timeout, workdir=workdir) as client:
+                found_tools = client.tools()
+        except McpError as exc:
+            return 1, f"{server_name}: {exc}\n"
+        if as_json:
+            return 0, json.dumps(found_tools, ensure_ascii=False, indent=1) + "\n"
+        if wanted_tool:
+            tool = next((t for t in found_tools if t.get("name") == wanted_tool), None)
+            if tool is None:
+                names_str = ", ".join(str(t.get("name") or "") for t in found_tools)
+                return 1, f"{server_name} has no tool {wanted_tool!r}; it has: {names_str}.\n"
+            desc = str(tool.get("description") or "").strip()
+            schema = json.dumps(tool.get("inputSchema") or {}, ensure_ascii=False, indent=1)
+            return 0, f"{tool['name']}\n{desc}\n\nInput schema:\n{schema}\n"
+        if not found_tools:
+            return 0, f"{server_name} offers no tools.\n"
+        lines = []
+        for t in found_tools:
+            first = (str(t.get("description") or "").strip().splitlines() or [""])[0]
+            lines.append(f"{t['name']}  {first[:160]}")
+        return 0, "\n".join(lines) + "\n"
+
+    # action == "call"
+    if len(positional) < 2:
+        return 2, "Usage: freehand mcp call <server> <tool> ['<JSON arguments>']\n"
+    tool_name = positional[1]
+    raw_args = positional[2] if len(positional) >= 3 else "{}"
+    try:
+        arguments = json.loads(raw_args or "{}")
+    except ValueError as exc:
+        return 2, f"The arguments are not valid JSON ({exc}).\n"
+    if not isinstance(arguments, dict):
+        return 2, 'The arguments must be a JSON object, e.g. \'{"path": "README.md"}\'.\n'
+    try:
+        with open_client(server_name, spec, timeout=call_timeout, workdir=workdir) as client:
+            result = client.call(tool_name, arguments)
+            out_text = result_text(result)
+            rc = 1 if result.get("isError") else 0
+            return rc, (out_text + "\n") if out_text and not out_text.endswith("\n") else out_text
+    except McpError as exc:
+        return 1, f"{server_name}: {exc}\n"

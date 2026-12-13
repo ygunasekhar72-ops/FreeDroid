@@ -5730,11 +5730,13 @@ async function openSettings(tab = null, adding = null) {
               tools.textContent = err.message;
             }
           });
-          const remove = ask(`mcp:${server.name}`, `Remove ${server.name}?`, "Remove", async () => {
-            if (await post("/api/mcp", { name: server.name, remove: true })) toast(`${server.name} removed`);
-          });
+          const trailing = server.builtin
+            ? [el("span", "pill", "Built-in")]
+            : ask(`mcp:${server.name}`, `Remove ${server.name}?`, "Remove", async () => {
+                if (await post("/api/mcp", { name: server.name, remove: true })) toast(`${server.name} removed`);
+              });
           const row = card(server.name, server.target, ...(confirming === `mcp:${server.name}` ? [] : [check]),
-                           ...remove);
+                           ...trailing);
           row.querySelector(".what span")?.classList.add("mono");
           pane.append(row, tools);
         }
@@ -5983,20 +5985,11 @@ async function openSettings(tab = null, adding = null) {
                 if (!alive() || pane.dataset.tab !== "extensions") return;
                 statusSpan.textContent = `${st.available_count}/${st.total_probed} tools · ${st.preferred_shell} · ${st.default_timeout_s}s`;
               }).catch(() => {});
-            } else if ((f.id === "android_storage_saf" || f.id === "android_storage_full") && f.enabled) {
+            } else if (f.id === "android_storage_saf" && f.enabled) {
               api("/api/storage/status").then((st) => {
                 if (!alive() || pane.dataset.tab !== "extensions") return;
                 const mounts = (st.active_mounts || []).map((m) => m.guest).join(", ") || "ready";
-                statusSpan.textContent = f.id === "android_storage_full"
-                  ? (st.permission_granted ? `Mounted: ${mounts}` : "Needs All-Files permission")
-                  : `Mounts: ${mounts}`;
-                if (f.id === "android_storage_full" && !st.permission_granted && window.AndroidFreehand?.requestStoragePermission) {
-                  const gBtn = el("button", "btn", "Grant permission");
-                  gBtn.type = "button";
-                  gBtn.style.cssText = "font-size:11.5px;padding:4px 10px;";
-                  gBtn.addEventListener("click", () => window.AndroidFreehand.requestStoragePermission());
-                  actWrap.append(gBtn);
-                }
+                statusSpan.textContent = `SAF Mount: ${mounts}`;
               }).catch(() => {});
             } else if (f.id === "skills_3d_game" && f.enabled) {
               api("/api/skills/builtin").then((bs) => {

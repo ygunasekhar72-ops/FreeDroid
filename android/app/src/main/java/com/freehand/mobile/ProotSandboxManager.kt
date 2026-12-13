@@ -1,11 +1,7 @@
 package com.freehand.mobile
 
 import android.content.Context
-import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
-import androidx.core.content.ContextCompat
 import java.io.File
 
 /**
@@ -52,24 +48,12 @@ class ProotSandboxManager(private val context: Context) {
             File(rootfsDir, "bin/busybox").isFile &&
             File(rootfsDir, "sbin/apk").isFile
 
-    fun hasAllFilesPermission(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-        }
-
     fun sandboxEnv(): Map<String, String> {
         ensureDirectories()
         val env = mutableMapOf(
             "FREEHAND_HOME" to freehandHomeDir.absolutePath,
             "FREEHAND_TOOLPACKS_DIR" to toolpacksDir.absolutePath,
             "FREEHAND_SAF_SYNC_DIR" to safSyncDir.absolutePath,
-            "FREEHAND_ANDROID_SHARED_ROOT" to Environment.getExternalStorageDirectory().absolutePath,
-            "FREEHAND_STORAGE_PERMISSION_GRANTED" to if (hasAllFilesPermission()) "1" else "0",
             "FREEHAND_MOBILE_ANDROID" to "1",
             "FREEHAND_MOBILE_GUARD" to "0",
         )

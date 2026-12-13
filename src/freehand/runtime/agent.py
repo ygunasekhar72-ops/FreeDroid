@@ -1530,6 +1530,30 @@ class Agent:
             if blocked:
                 return f"bash: blocked by hook: {blocked}"
         t1 = now()
+        # In-process dispatch for `freehand mcp list|tools|call` (critical on Android PRoot where
+        # host Python/Chaquopy cannot be invoked from inside Alpine).
+        try:
+            from freehand import mcp as _mcp
+            _mcp_res = _mcp.dispatch_cli_command(cmd, workdir=str(cwd), session_dir=self.h, timeout=float(timeout))
+        except Exception:  # noqa: BLE001
+            _mcp_res = None
+        if _mcp_res is not None:
+            rc, raw_out = _mcp_res
+            dur = now() - t1
+            with open(outfile, "wb") as f:
+                f.write(f"$ {cmd}\n{raw_out}".encode("utf-8", errors="replace"))
+            self._check_cancel()
+            if self.post_bash_hook:
+                try:
+                    self.post_bash_hook(cmd, rc, dur)
+                except Exception:  # noqa: BLE001
+                    pass
+            text = _mobile_sandbox.redact_secrets(raw_out, _mobile_vault.known_secret_values())
+            self.meta["bash_calls"] += 1
+            self.journal("tool_result", tool="bash", exit_code=rc, killed=False, duration_s=round(dur, 1), chars=len(text), output=str(outfile))
+            shown = truncate_middle(text, int(self.cfg.get("tool_output_max_chars") or 40000), str(outfile))
+            tail = f"[exit {rc}, {dur:.1f}s]"
+            return (shown.rstrip("\n") + "\n" if shown.strip() else "") + tail
         shell = shutil.which("bash") or shutil.which("sh") or "bash"
         with open(outfile, "wb") as f:
             f.write(f"$ {cmd}\n".encode())

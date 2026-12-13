@@ -26,7 +26,7 @@
 
 <p>
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">
-    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.2.3-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
+    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.2.4-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
   </a>
 </p>
 
@@ -89,17 +89,18 @@
 | **Mobile-Polished Workbench** | Faithful FreeHand agent harness with plain-English `bash` progress, editable `transcript.json`, live token/cost/time meter, and a Termux-style Terminal Extra-Keys bar (`ESC`, `TAB`, sticky `CTRL`, arrows, pipes, `PASTE`). |
 | **True Background Execution** | Start a coding task and switch freely to Instagram, Netflix, or any other app—the Foreground Service + smart `WakeLock` keeps your agent running uninterrupted and sends a tap-to-open notification the moment it finishes. |
 
-## What's New in v0.2.0 (Opt-In Extensions)
+## What's New in v0.2.4
 
-Every v0.2.0 capability lives under **Settings → Extensions** and defaults to **Off**, keeping the base APK at **19.7 MB** (`arm64-v8a`) and preserving v0.1.4 speed and Zero-Key-Exposure security:
+Everything lives under a unified, live-reactive **Settings → Extensions** and **Settings → MCP servers** experience, keeping the base APK at **~19.7 MB** (`arm64-v8a`) with zero dangerous storage permissions (Google Play Protect clean) and full Zero-Key-Exposure security:
 
-| Extension | What It Adds (Opt-In) |
+| Capability | What It Adds |
 | :--- | :--- |
-| **Tool Pack Manager** | 7 granular feature flags and SHA-256 verified downloadable Tool Packs with zip-slip/symlink guards so heavy runtimes never bloat the APK. |
-| **Advanced Terminal Mode** | Desktop-level Alpine PRoot `/bin/bash`, toolpack PATH binds, 300s default command timeout, and 256 KB PTY paste support. |
-| **Android Shared Storage** | Permission-gated SAF `/mnt/android` and opt-in `MANAGE_EXTERNAL_STORAGE` `/mnt/sdcard` mounts with hard blocks on `/data/data/`, `shared_prefs`, `keystore`, and `auth.json`. |
+| **Android-Native MCP System** | Native in-process JSON-RPC 2.0 transport for built-in servers (`nedo`) plus seamless `freehand mcp list\|tools\|call` execution directly from `bash` on Android—supporting built-in, HTTP, and hardened stdio MCP servers with full secret redaction. |
+| **Unified Extensions & Live Installer** | 1-click Quick Setup, live background install progress with streaming logs, automatic app-to-device storage offload, and 4 feature flags (`Android Folder Access` enabled by default). |
+| **Advanced Terminal Mode** | Desktop-level Alpine PRoot `/bin/bash`, toolpack `PATH` binds, 300s default command timeout, and 256 KB PTY paste support. |
+| **Android Folder Access (SAF)** | On-by-default Storage Access Framework (`/mnt/android`) with zero `MANAGE_EXTERNAL_STORAGE` or legacy storage permissions and hard blocks on `/data/data/`, `shared_prefs`, `keystore`, and `auth.json`. |
 | **3D & Game Builder Skills** | 3 built-in 3D/game `SKILL.md` playbooks plus a pure-Python `freehand.tools.mesh3d` binary `.glb` / `.obj` generator. |
-| **Dual-Engine NeDO Physics** | 100% offline on-device phone CPU XPBD cloth/flag/cape simulator (`simulation.json` + `.glb`) plus an optional HTTPS worker bridge to run full `zhojyu/nedo` CUDA jobs on a free Google Colab T4 GPU from your phone browser. |
+| **Dual-Engine NeDO Physics** | 1-click unmodified `zhojyu/nedo` repo setup, 100% offline phone CPU XPBD cloth/flag/cape simulator (`simulation.json` + `.glb`), and an optional HTTPS worker bridge for Google Colab/cloud CUDA GPUs. |
 
 
 ## Zero-Key-Exposure Security
@@ -122,7 +123,7 @@ Read the full threat model in **[SECURITY.md](SECURITY.md)**.
 
 ## Install FreeDroid APK on Android
 
-1. Download the latest signed **`FreeDroid-v0.2.3-release.apk`** (`arm64-v8a`, ~19.6 MB) from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**.
+1. Download the latest signed **`FreeDroid-v0.2.4-release.apk`** (`arm64-v8a`, ~19.6 MB) from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**.
 2. Open the APK on your Android phone (Android 10+ / `arm64-v8a`) and allow installation from your browser or Files app.
 3. Launch **FreeDroid**, add your preferred AI provider (**ChatGPT / OpenAI**, **Anthropic Claude**, **Google Gemini**, **GitHub Copilot**, or any **Custom OpenAI-compatible endpoint**), and start building directly on your phone.
 
@@ -145,7 +146,7 @@ FreeDroid was built out of a simple belief: **you shouldn't need an expensive la
 
 ### 1. Run Python Security, Launch-Readiness & Stress Tests
 ```bash
-PYTHONPATH=src:tests python3 -m pytest -v tests/test_mobile_security.py tests/test_all_features.py tests/test_launch_readiness.py tests/test_connections_mobile.py tests/test_phase*.py
+PYTHONPATH=src:tests python3 -m pytest -v tests/
 PYTHONPATH=src:tests python3 tests/stress_test.py
 ```
 

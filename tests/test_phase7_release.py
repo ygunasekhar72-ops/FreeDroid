@@ -1,4 +1,4 @@
-"""Phase 7 release-readiness, hardening & v0.2.3 polish tests for FreeDroid."""
+"""Phase 7 release-readiness, hardening & v0.2.4 polish tests for FreeDroid."""
 from __future__ import annotations
 
 import json
@@ -20,14 +20,14 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def test_v023_version_consistency():
-    assert freehand.__version__ == "0.2.3"
+    assert freehand.__version__ == "0.2.4"
 
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "0.2.3"' in pyproject
+    assert 'version = "0.2.4"' in pyproject
 
     gradle = (REPO_ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.3")' in gradle
-    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 5)' in gradle
+    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.4")' in gradle
+    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 6)' in gradle
 
 
 def test_craft_anything_and_rea_completely_removed():
@@ -46,7 +46,7 @@ def test_craft_anything_and_rea_completely_removed():
 def test_defaults_android_storage_on_and_catalog_complete(tmp_path: Path):
     mgr = toolpacks.ToolPackManager(tmp_path / "tp")
     snap = mgr.snapshot()
-    assert len(snap["flag_values"]) == 5
+    assert len(snap["flag_values"]) == 4
     assert snap["flag_values"]["android_storage_saf"] is True
     assert all(v is False for k, v in snap["flag_values"].items() if k != "android_storage_saf")
     assert len(snap["packs"]) == 3
@@ -102,7 +102,7 @@ def test_one_click_activate_all_install_and_storage_offload(tmp_path: Path, monk
         )
         with _OPENER.open(req) as resp:
             snap = json.loads(resp.read().decode("utf-8"))
-            assert snap["summary"]["flags_enabled"] == 5
+            assert snap["summary"]["flags_enabled"] == 4
             by_id = {p["id"]: p for p in snap["packs"]}
             assert by_id["skills-3d-game"]["status"] == "builtin_active"
 

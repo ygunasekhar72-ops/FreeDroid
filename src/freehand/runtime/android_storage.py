@@ -164,7 +164,7 @@ def resolve_storage_binds(toolpacks_root: Path | str | None = None) -> list[tupl
     try:
         mgr = toolpacks.ToolPackManager(toolpacks_root)
         saf_on = mgr.get_flag("android_storage_saf")
-        full_on = mgr.get_flag("android_storage_full")
+        full_on = False
     except Exception:
         return []
 
@@ -185,7 +185,7 @@ def storage_status(toolpacks_root: Path | str | None = None) -> dict[str, Any]:
     try:
         mgr = toolpacks.ToolPackManager(toolpacks_root)
         saf_on = mgr.get_flag("android_storage_saf")
-        full_on = mgr.get_flag("android_storage_full")
+        full_on = False
     except Exception:
         saf_on = False
         full_on = False

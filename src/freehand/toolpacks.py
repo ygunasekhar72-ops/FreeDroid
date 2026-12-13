@@ -49,12 +49,6 @@ FEATURE_FLAGS: dict[str, dict[str, Any]] = {
         "phase": "Phase 3",
         "default": True,
     },
-    "android_storage_full": {
-        "label": "Full Android Storage (/mnt/sdcard)",
-        "detail": "Opt-in full shared storage mount inside PRoot (requires All Files permission).",
-        "phase": "Phase 3",
-        "default": False,
-    },
     "skills_3d_game": {
         "label": "3D Modeling & Game Builder Skills",
         "detail": "Enable built-in Three.js, shader, physics, and mobile WebGL game-building playbooks.",

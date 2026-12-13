@@ -1116,6 +1116,8 @@ def own_command() -> str:
     import shlex
     import shutil
     import sys
+    if os.environ.get("FREEHAND_MOBILE_ANDROID") == "1" or "app_process" in str(sys.executable or ""):
+        return "freehand"
     found = shutil.which("freehand")
     if found and Path(found).resolve().parent == Path(sys.executable).parent:
         return "freehand"

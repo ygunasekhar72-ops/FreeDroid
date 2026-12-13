@@ -134,8 +134,9 @@ def builtin_nedo_mcp_servers(toolpacks_root: Path | str | None = None) -> dict[s
 
     return {
         NEDO_SERVER_NAME: {
-            "command": sys.executable,
-            "args": ["-m", "freehand.integrations.nedo_mcp"],
+            "command": "built-in",
+            "args": ["nedo"],
+            "_inprocess": "freehand.integrations.nedo_mcp",
             "env": env,
             "_builtin": True,
             "_pack_id": "nedo-remote-bridge",

@@ -540,7 +540,9 @@ class Hub:
                 "connection_name": (s.get("connections", {}).get(s.get("active_connection")) or {}).get("name"),
                 "connection_credential": connections.credential(s),
                 "values": {k: s.get(k) for k in SETTINGS},
-                "mcp": [{"name": n, "target": mcp.describe(spec), "kind": "url" if spec.get("url") else "command"}
+                "mcp": [{"name": n, "target": mcp.describe(spec),
+                         "kind": "builtin" if spec.get("_builtin") else ("url" if spec.get("url") else "command"),
+                         "builtin": bool(spec.get("_builtin"))}
                         for n, spec in mcp.servers(s).items()],
                 "skills": session.skills(cwd or auth.home(), project=cwd is not None and session.trust(cwd) is True),
                 "instructions": str(user) if user else None, "home": str(auth.home()), "version": __version__,
@@ -1294,6 +1296,8 @@ class Handler(BaseHTTPRequestHandler):
             name, raw = str(data.get("name") or ""), session.read_settings().get("mcp_servers")
             raw = raw if isinstance(raw, dict) else {}
             if data.get("remove"):
+                if name not in raw and name in mcp.servers(session.read_settings()):
+                    raise ApiError(400, f"{name} is a built-in server. Toggle it in Settings -> Extensions.")
                 session.save_setting("mcp_servers", {k: v for k, v in raw.items() if k != name})
                 return hub.settings(hub.location(data))
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):

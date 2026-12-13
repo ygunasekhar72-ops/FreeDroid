@@ -132,14 +132,6 @@ class MobileBridge(
     }
 
     @JavascriptInterface
-    fun hasStoragePermission(): Boolean = ProotSandboxManager(activity).hasAllFilesPermission()
-
-    @JavascriptInterface
-    fun requestStoragePermission() {
-        activity.requestSharedStoragePermission()
-    }
-
-    @JavascriptInterface
     fun downloadBase64(filename: String, mimeType: String, base64Data: String) {
         activity.downloadBase64ToDownloads(filename, mimeType, base64Data)
     }
