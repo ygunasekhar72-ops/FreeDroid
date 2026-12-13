@@ -15,7 +15,7 @@
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest"><img src="https://img.shields.io/github/v/release/ygunasekhar72-ops/FreeDroid?style=flat-square&color=6333FF&label=release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Android-arm64--v8a-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android arm64-v8a" />
   <img src="https://img.shields.io/badge/runtime-Alpine%20Linux%20%2B%20Python%203.11-0EA5E9?style=flat-square&logo=linux&logoColor=white" alt="Alpine Linux + Python 3.11" />
-  <img src="https://img.shields.io/badge/size-19.5%20MB-FF3377?style=flat-square" alt="19.5 MB APK" />
+  <img src="https://img.shields.io/badge/size-19.7%20MB-FF3377?style=flat-square" alt="19.7 MB APK" />
   <br />
   <img src="https://img.shields.io/badge/VirusTotal-0%2F52%20Clean-10B981?style=flat-square&logo=virustotal&logoColor=white" alt="VirusTotal 0/52 Clean" />
   <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%20%2F%20MIT%20Base-64748B?style=flat-square" alt="License" />
@@ -89,6 +89,19 @@
 | **Mobile-Polished Workbench** | Faithful FreeHand agent harness with plain-English `bash` progress, editable `transcript.json`, live token/cost/time meter, and a Termux-style Terminal Extra-Keys bar (`ESC`, `TAB`, sticky `CTRL`, arrows, pipes, `PASTE`). |
 | **True Background Execution** | Start a coding task and switch freely to Instagram, Netflix, or any other app—the Foreground Service + smart `WakeLock` keeps your agent running uninterrupted and sends a tap-to-open notification the moment it finishes. |
 
+## What's New in v0.2.0 (Opt-In Extensions)
+
+Every v0.2.0 capability lives under **Settings → Extensions** and defaults to **Off**, keeping the base APK at **19.7 MB** (`arm64-v8a`) and preserving v0.1.4 speed and Zero-Key-Exposure security:
+
+| Extension | What It Adds (Opt-In) |
+| :--- | :--- |
+| **Tool Pack Manager** | 7 granular feature flags and SHA-256 verified downloadable Tool Packs with zip-slip/symlink guards so heavy runtimes never bloat the APK. |
+| **Advanced Terminal Mode** | Desktop-level Alpine PRoot `/bin/bash`, toolpack PATH binds, 300s default command timeout, and 256 KB PTY paste support. |
+| **Android Shared Storage** | Permission-gated SAF `/mnt/android` and opt-in `MANAGE_EXTERNAL_STORAGE` `/mnt/sdcard` mounts with hard blocks on `/data/data/`, `shared_prefs`, `keystore`, and `auth.json`. |
+| **3D & Game Builder Skills** | 3 built-in 3D/game `SKILL.md` playbooks plus a pure-Python `freehand.tools.mesh3d` binary `.glb` / `.obj` generator. |
+| **Reverse Engineering MCP Pack** | Built-in Clean-Room default stdio MCP integration for `craft-anything` and `rea` (with opt-in Deep Mode). |
+| **Dual-Engine NeDO Physics** | 100% offline on-device phone CPU XPBD cloth/flag/cape simulator (`simulation.json` + `.glb`) plus an optional HTTPS worker bridge to run full `zhojyu/nedo` CUDA jobs on a free Google Colab T4 GPU from your phone browser. |
+
 
 ## Zero-Key-Exposure Security
 
@@ -133,7 +146,7 @@ FreeDroid was built out of a simple belief: **you shouldn't need an expensive la
 
 ### 1. Run Python Security, Launch-Readiness & Stress Tests
 ```bash
-PYTHONPATH=src:tests python3 -m pytest -v tests/test_mobile_security.py tests/test_all_features.py tests/test_launch_readiness.py
+PYTHONPATH=src:tests python3 -m pytest -v tests/test_mobile_security.py tests/test_all_features.py tests/test_launch_readiness.py tests/test_connections_mobile.py tests/test_phase*.py
 PYTHONPATH=src:tests python3 tests/stress_test.py
 ```
 
