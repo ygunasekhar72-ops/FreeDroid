@@ -1,24 +1,31 @@
-"""Phase 7 release-readiness & hardening tests for FreeDroid v0.2.0."""
+"""Phase 7 release-readiness, hardening & v0.2.1 one-click UX tests for FreeDroid."""
 from __future__ import annotations
 
+import json
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
+import pytest
+
 import freehand
-from freehand import toolpacks
+from freehand import mobile_entry, toolpacks
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def test_v020_version_consistency():
-    assert freehand.__version__ == "0.2.0"
+def test_v021_version_consistency():
+    assert freehand.__version__ == "0.2.1"
 
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "0.2.0"' in pyproject
+    assert 'version = "0.2.1"' in pyproject
 
     gradle = (REPO_ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.0")' in gradle
-    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 2)' in gradle
+    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.1")' in gradle
+    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 3)' in gradle
 
 
 def test_third_party_notices_cover_all_v020_integrations():
@@ -40,6 +47,107 @@ def test_all_v020_feature_flags_default_off_and_catalog_complete(tmp_path: Path)
     assert len(snap["flag_values"]) == 7
     assert all(v is False for v in snap["flag_values"].values())
     assert len(snap["packs"]) == 5
+    # Built-in packs report builtin status (not misleading not_installed)
+    by_id = {p["id"]: p for p in snap["packs"]}
+    assert by_id["skills-3d-game"]["builtin"] is True
+    assert by_id["skills-3d-game"]["status"] == "builtin"
+    assert by_id["nedo-remote-bridge"]["builtin"] is True
+    assert by_id["nedo-remote-bridge"]["status"] == "builtin"
+
+
+def test_one_click_activate_all_install_and_storage_offload(tmp_path: Path, monkeypatch):
+    from test_all_features import _MockVaultServer
+
+    home = tmp_path / "home"
+    ws = tmp_path / "ws"
+    home.mkdir()
+    ws.mkdir()
+    monkeypatch.setenv("FREEHAND_HOME", str(home))
+    monkeypatch.setenv("FREEHAND_TOOLPACKS_DIR", str(home / "toolpacks"))
+
+    mobile_entry.stop_server()
+    vault = _MockVaultServer(token="v021-vault-tok")
+    vault.start()
+    try:
+        full_url = mobile_entry.start_server(str(home), str(ws), vault.url, vault.token)
+        parsed = urllib.parse.urlparse(full_url)
+        token = urllib.parse.parse_qs(parsed.query)["token"][0]
+        base = f"{parsed.scheme}://{parsed.netloc}"
+        hdrs = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+        # 1-click Activate All
+        req = urllib.request.Request(
+            f"{base}/api/toolpacks/flags/all",
+            data=json.dumps({"enabled": True}).encode("utf-8"),
+            headers=hdrs,
+            method="POST",
+        )
+        with _OPENER.open(req) as resp:
+            snap = json.loads(resp.read().decode("utf-8"))
+            assert snap["summary"]["flags_enabled"] == 7
+            by_id = {p["id"]: p for p in snap["packs"]}
+            assert by_id["skills-3d-game"]["status"] == "builtin_active"
+            assert by_id["nedo-remote-bridge"]["status"] == "builtin_active"
+
+        # 1-click Install All (dry run shell mode)
+        req = urllib.request.Request(
+            f"{base}/api/toolpacks/install",
+            data=json.dumps({"id": "all", "run_shell": False}).encode("utf-8"),
+            headers=hdrs,
+            method="POST",
+        )
+        with _OPENER.open(req) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+            assert res["ok"] is True
+            assert set(res["results"].keys()) == set(toolpacks.PACK_CATALOG.keys())
+
+        # Storage offload policy toggle + validation
+        req = urllib.request.Request(
+            f"{base}/api/toolpacks/storage",
+            data=json.dumps({"location": "shared", "overflow_threshold_gb": 10}).encode("utf-8"),
+            headers=hdrs,
+            method="POST",
+        )
+        with _OPENER.open(req) as resp:
+            snap = json.loads(resp.read().decode("utf-8"))
+            assert snap["storage"]["location"] == "shared"
+            assert snap["storage"]["overflow_threshold_gb"] == 10
+            assert snap["storage"]["projects_stay_in_app"] is True
+
+        # Invalid storage threshold rejected with 400
+        bad_req = urllib.request.Request(
+            f"{base}/api/toolpacks/storage",
+            data=json.dumps({"overflow_threshold_gb": 99}).encode("utf-8"),
+            headers=hdrs,
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            _OPENER.open(bad_req)
+        assert exc.value.code == 400
+
+        # 1-click Reset All (Off)
+        req = urllib.request.Request(
+            f"{base}/api/toolpacks/flags/all",
+            data=json.dumps({"enabled": False}).encode("utf-8"),
+            headers=hdrs,
+            method="POST",
+        )
+        with _OPENER.open(req) as resp:
+            snap = json.loads(resp.read().decode("utf-8"))
+            assert snap["summary"]["flags_enabled"] == 0
+    finally:
+        mobile_entry.stop_server()
+        vault.stop()
+
+
+def test_v021_ui_discovery_and_device_storage_contracts():
+    app_js = (REPO_ROOT / "src" / "freehand" / "web" / "app.js").read_text(encoding="utf-8")
+    wb_js = (REPO_ROOT / "src" / "freehand" / "web" / "workbench.js").read_text(encoding="utf-8")
+    assert "welcome-ext-notice" in app_js
+    assert "Quick Setup (One-Click)" in app_js
+    assert "Tool Pack Storage & Offload" in app_js
+    assert "Built-in · Active" in app_js
+    assert "free on device" in wb_js
 
 
 def test_no_hardcoded_secrets_or_tokens_in_source():

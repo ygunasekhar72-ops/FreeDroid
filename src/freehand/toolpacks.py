@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -98,6 +99,7 @@ PACK_CATALOG: dict[str, dict[str, Any]] = {
         "license": "MIT",
         "estimated_size_mb": 1,
         "requires_flag": "skills_3d_game",
+        "builtin": True,
         "description": "Curated Three.js, GLSL shader, physics, mobile joystick HUD, and offline glTF/HTML export skills.",
     },
     "craft-anything": {
@@ -125,6 +127,7 @@ PACK_CATALOG: dict[str, dict[str, Any]] = {
         "license": "Apache-2.0 (code) / Research weights",
         "estimated_size_mb": 2,
         "requires_flag": "nedo_remote_gpu",
+        "builtin": True,
         "description": "Dual-engine MCP: offline phone CPU XPBD deformable solver + optional Colab/cloud zhojyu/nedo CUDA worker.",
     },
 }
@@ -293,6 +296,11 @@ class ToolPackManager:
             "schema_version": 1,
             "flags": {k: bool(meta["default"]) for k, meta in FEATURE_FLAGS.items()},
             "installed": {},
+            "storage": {
+                "location": "app",
+                "overflow_threshold_gb": 5,
+                "projects_stay_in_app": True,
+            },
         }
 
     def _read_state_unlocked(self) -> dict[str, Any]:
@@ -316,6 +324,15 @@ class ToolPackManager:
                     if isinstance(pid, str) and PACK_ID_RE.fullmatch(pid) and isinstance(rec, dict):
                         clean_installed[pid] = rec
                 state["installed"] = clean_installed
+            storage = raw.get("storage")
+            if isinstance(storage, dict):
+                loc = storage.get("location")
+                if loc in ("app", "shared"):
+                    state["storage"]["location"] = loc
+                thr = storage.get("overflow_threshold_gb")
+                if isinstance(thr, (int, float)) and 1 <= thr <= 30:
+                    state["storage"]["overflow_threshold_gb"] = int(thr)
+                state["storage"]["projects_stay_in_app"] = True
         return state
 
     def _write_state_unlocked(self, state: dict[str, Any]) -> None:
@@ -354,6 +371,114 @@ class ToolPackManager:
                 state["flags"]["re_deep_mode"] = False
             self._write_state_unlocked(state)
             return self.snapshot()
+
+    def set_all_flags(self, enabled: bool) -> dict[str, Any]:
+        """Atomically enable or disable all opt-in feature flags in one click."""
+        if not isinstance(enabled, bool):
+            raise ToolPackError("enabled must be a boolean.")
+        with self._lock:
+            state = self._read_state_unlocked()
+            for fid in FEATURE_FLAGS:
+                state["flags"][fid] = enabled
+            self._write_state_unlocked(state)
+            return self.snapshot()
+
+    def set_storage_policy(
+        self,
+        *,
+        location: str | None = None,
+        overflow_threshold_gb: int | None = None,
+    ) -> dict[str, Any]:
+        """Configure whether Tool Packs stay in app storage or offload to mobile shared storage."""
+        with self._lock:
+            state = self._read_state_unlocked()
+            if location is not None:
+                if location not in ("app", "shared"):
+                    raise ToolPackError("location must be 'app' or 'shared'.")
+                state["storage"]["location"] = location
+            if overflow_threshold_gb is not None:
+                if not isinstance(overflow_threshold_gb, int) or not (1 <= overflow_threshold_gb <= 30):
+                    raise ToolPackError("overflow_threshold_gb must be an integer between 1 and 30.")
+                state["storage"]["overflow_threshold_gb"] = overflow_threshold_gb
+            state["storage"]["projects_stay_in_app"] = True
+            self._write_state_unlocked(state)
+            return self.snapshot()
+
+    def one_click_install(self, pack_id: str, *, run_shell: bool = True) -> dict[str, Any]:
+        """One-click activate built-in packs or install downloadable packs inside the scrubbed sandbox."""
+        if pack_id == "all":
+            self.set_all_flags(True)
+            results: dict[str, Any] = {}
+            for pid in PACK_CATALOG:
+                results[pid] = self.one_click_install(pid, run_shell=run_shell)
+            return {
+                "ok": all(r.get("ok") for r in results.values()),
+                "results": {k: {"ok": v["ok"], "message": v["message"]} for k, v in results.items()},
+                "snapshot": self.snapshot(),
+            }
+
+        pid = validate_pack_id(pack_id)
+        meta = PACK_CATALOG.get(pid)
+        if not meta:
+            raise ToolPackError(f"Unknown tool pack: {pid!r}")
+
+        req_flag = meta.get("requires_flag")
+        if req_flag and req_flag in FEATURE_FLAGS:
+            self.set_flag(req_flag, True)
+
+        if meta.get("builtin"):
+            return {
+                "ok": True,
+                "pack_id": pid,
+                "message": f"{meta['name']} is built-in and now active.",
+                "snapshot": self.snapshot(),
+            }
+
+        # Downloadable / PRoot-installed packs run strictly inside scrubbed sandbox env
+        from freehand.runtime import advanced_terminal, mobile_sandbox
+        if pid == "desktop-toolchain":
+            cmd = advanced_terminal.build_toolchain_install_command()
+        elif pid == "rea-agents":
+            cmd = "npm install -g rea-agents"
+        elif pid == "craft-anything":
+            return {
+                "ok": True,
+                "pack_id": pid,
+                "message": "Reverse Engineering Pack flag enabled. Place the aarch64 craft-anything-cli binary in toolpacks/packs/craft-anything/bin/ or use REA right away.",
+                "snapshot": self.snapshot(),
+            }
+        else:
+            raise ToolPackError(f"Unsupported pack installer: {pid!r}")
+
+        if not run_shell:
+            return {
+                "ok": True,
+                "pack_id": pid,
+                "command": cmd,
+                "message": f"Flag enabled; ready to run: {cmd}",
+                "snapshot": self.snapshot(),
+            }
+
+        env = mobile_sandbox.scrub_sandbox_env(dict(os.environ))
+        argv = ["/bin/sh", "-c", cmd]
+        cwd: Path | str | None = None
+        if mobile_sandbox.is_proot_configured():
+            argv, cwd = mobile_sandbox.build_sandbox_exec_argv(argv, Path.cwd())
+        try:
+            proc = subprocess.run(argv, env=env, cwd=cwd, capture_output=True, text=True, timeout=180)
+            out = mobile_sandbox.redact_secrets((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+            ok = proc.returncode == 0
+            msg = f"{meta['name']} installed." if ok else (out[-240:] or f"Installer exited with code {proc.returncode}.")
+        except Exception as exc:
+            ok = False
+            msg = f"Installer could not complete: {exc}"
+        return {
+            "ok": ok,
+            "pack_id": pid,
+            "command": cmd,
+            "message": msg,
+            "snapshot": self.snapshot(),
+        }
 
     def install_local_archive(
         self,
@@ -466,7 +591,14 @@ class ToolPackManager:
                     "estimated_size_mb": meta["estimated_size_mb"],
                     "requires_flag": meta["requires_flag"],
                     "description": meta["description"],
-                    "status": "enabled" if enabled else ("disabled" if installed else "not_installed"),
+                    "builtin": bool(meta.get("builtin", False)),
+                    "ready": bool(enabled or (meta.get("builtin") and state["flags"].get(meta.get("requires_flag") or "", False))),
+                    "status": (
+                        "enabled" if enabled
+                        else ("disabled" if installed
+                              else ("builtin_active" if (meta.get("builtin") and state["flags"].get(meta.get("requires_flag") or "", False))
+                                    else ("builtin" if meta.get("builtin") else "not_installed")))
+                    ),
                     "installed": installed,
                     "enabled": enabled,
                     "sha256": rec.get("sha256", "") if installed else "",
@@ -496,11 +628,34 @@ class ToolPackManager:
                     "extracted_bytes": rec.get("extracted_bytes", 0),
                 })
 
+            try:
+                du = shutil.disk_usage(self.root if self.root.exists() else self.root.parent)
+                disk_free_bytes = int(du.free)
+                disk_total_bytes = int(du.total)
+            except OSError:
+                disk_free_bytes = 0
+                disk_total_bytes = 0
+            disk_free_gb = round(disk_free_bytes / (1024 ** 3), 2)
+            st_cfg = dict(state.get("storage") or {})
+            thr_gb = int(st_cfg.get("overflow_threshold_gb") or 5)
+            loc = str(st_cfg.get("location") or "app")
+            overflow_recommended = bool(disk_free_bytes > 0 and disk_free_gb < thr_gb)
+
             return {
                 "schema_version": 1,
                 "flags": flags_list,
                 "flag_values": dict(state["flags"]),
                 "packs": packs_list,
+                "storage": {
+                    "location": loc,
+                    "overflow_threshold_gb": thr_gb,
+                    "projects_stay_in_app": True,
+                    "shared_packs_path": "/mnt/sdcard/FreeDroid/toolpacks",
+                    "disk_free_bytes": disk_free_bytes,
+                    "disk_total_bytes": disk_total_bytes,
+                    "disk_free_gb": disk_free_gb,
+                    "overflow_recommended": overflow_recommended,
+                },
                 "summary": {
                     "flags_enabled": sum(1 for v in state["flags"].values() if v),
                     "flags_total": len(FEATURE_FLAGS),

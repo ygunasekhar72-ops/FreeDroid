@@ -3329,6 +3329,48 @@ function welcome(still = false) {
     where.addEventListener("click", () => pickProject(where));
     box.append(where);
   }
+  if (localStorage.getItem("freedroid_v02_ext_notice_dismissed") !== "1") {
+    const extNotice = el("div", "welcome-ext-notice");
+    extNotice.style.cssText = "margin-top:16px;max-width:440px;width:100%;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.06));text-align:left;";
+    const topRow = el("div");
+    topRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;";
+    topRow.append(el("b", "", "New in v0.2.1 · Opt-In Extensions"));
+    const dismissBtn = el("button", "btn", "×");
+    dismissBtn.type = "button";
+    dismissBtn.title = "Dismiss";
+    dismissBtn.style.cssText = "padding:2px 8px;min-height:auto;font-size:14px;";
+    dismissBtn.addEventListener("click", () => {
+      localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
+      extNotice.remove();
+    });
+    topRow.append(dismissBtn);
+    const desc = el("p", "", "Unlock Advanced Terminal, Android Storage, 3D & Game Builder, Reverse Engineering MCP, and Offline Cloth Physics.");
+    desc.style.cssText = "margin:0 0 10px 0;font-size:12.5px;opacity:.82;line-height:1.4;";
+    const actions = el("div");
+    actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+    const actAll = el("button", "btn", "1-Click Activate All");
+    actAll.type = "button";
+    actAll.addEventListener("click", async () => {
+      actAll.disabled = true;
+      try {
+        await api("/api/toolpacks/flags/all", { enabled: true });
+        localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
+        toast("All v0.2.1 extensions activated");
+        extNotice.remove();
+        openSettings("extensions");
+      } catch (err) { toast(err.message); actAll.disabled = false; }
+    });
+    const openExt = el("button", "btn", "Open Extensions");
+    openExt.type = "button";
+    openExt.addEventListener("click", () => {
+      localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
+      extNotice.remove();
+      openSettings("extensions");
+    });
+    actions.append(actAll, openExt);
+    extNotice.append(topRow, desc, actions);
+    box.append(extNotice);
+  }
   return box;
 }
 
@@ -5771,6 +5813,42 @@ async function openSettings(tab = null, adding = null) {
         const renderPacks = (snap) => {
           if (!alive() || pane.dataset.tab !== "extensions") return;
           boxWrap.replaceChildren();
+          const activeCount = snap.summary?.flags_enabled ?? 0;
+          const totalCount = snap.summary?.flags_total ?? (snap.flags || []).length;
+          const actAllBtn = el("button", "btn", "Activate All");
+          actAllBtn.type = "button";
+          actAllBtn.disabled = activeCount === totalCount;
+          actAllBtn.addEventListener("click", async () => {
+            actAllBtn.disabled = true;
+            try {
+              const updated = await api("/api/toolpacks/flags/all", { enabled: true });
+              toast("All extensions activated");
+              renderPacks(updated);
+            } catch (err) { toast(err.message); actAllBtn.disabled = false; }
+          });
+          const instAllBtn = el("button", "btn", "Install All");
+          instAllBtn.type = "button";
+          instAllBtn.addEventListener("click", async () => {
+            instAllBtn.disabled = true;
+            instAllBtn.textContent = "Installing…";
+            try {
+              const res = await api("/api/toolpacks/install", { id: "all" });
+              toast(res.ok ? "All extensions activated & installed" : "Extensions activated (some packs need internet/PRoot)");
+              if (res.snapshot) renderPacks(res.snapshot);
+            } catch (err) { toast(err.message); renderPacks(snap); }
+          });
+          const resetBtn = el("button", "btn", "Reset Off");
+          resetBtn.type = "button";
+          resetBtn.disabled = activeCount === 0;
+          resetBtn.addEventListener("click", async () => {
+            resetBtn.disabled = true;
+            try {
+              const updated = await api("/api/toolpacks/flags/all", { enabled: false });
+              toast("All extensions reset to Off");
+              renderPacks(updated);
+            } catch (err) { toast(err.message); resetBtn.disabled = false; }
+          });
+          boxWrap.append(card("Quick Setup (One-Click)", `${activeCount}/${totalCount} extensions active · Enable or install everything in one tap.`, actAllBtn, instAllBtn, resetBtn));
           boxWrap.append(el("h3", "", "Feature Flags (Opt-In)"));
           for (const f of snap.flags || []) {
             const sw = toggle(f.enabled, async (next) => {
@@ -5860,9 +5938,29 @@ async function openSettings(tab = null, adding = null) {
               ndWrap.replaceChildren(card("NeDO Deformable Physics Status", detail, setBtn));
             }).catch(() => {});
           }
-          boxWrap.append(el("h3", "", "Downloadable Tool Packs"));
+          if (snap.storage) {
+            const st = snap.storage;
+            const locName = st.location === "shared" ? "Mobile Shared Storage (/mnt/sdcard/FreeDroid/toolpacks)" : "App Storage";
+            const stDetail = `${st.disk_free_gb} GB free on device · Projects stay in FreeDroid · Tool Packs: ${locName}${st.overflow_recommended ? " · Low space: offload recommended" : ""}`;
+            const switchLoc = el("button", "btn", st.location === "shared" ? "Use App Storage" : "Offload to Mobile Storage");
+            switchLoc.type = "button";
+            switchLoc.addEventListener("click", async () => {
+              switchLoc.disabled = true;
+              try {
+                const nextLoc = st.location === "shared" ? "app" : "shared";
+                const updated = await api("/api/toolpacks/storage", { location: nextLoc });
+                toast(nextLoc === "shared" ? "Tool Packs set to Mobile Shared Storage (projects stay in app)" : "Tool Packs set to App Storage");
+                renderPacks(updated);
+              } catch (err) { toast(err.message); switchLoc.disabled = false; }
+            });
+            boxWrap.append(card("Tool Pack Storage & Offload", stDetail, switchLoc));
+          }
+          boxWrap.append(el("h3", "", "Tool Packs (Built-In & Downloadable)"));
           for (const p of snap.packs || []) {
-            const statusText = p.status === "enabled" ? "Enabled" : (p.status === "disabled" ? "Disabled" : "Not installed");
+            const statusText = p.status === "enabled" ? "Enabled"
+              : (p.status === "disabled" ? "Disabled"
+                : (p.status === "builtin_active" ? "Built-in · Active"
+                  : (p.status === "builtin" ? "Built-in" : "Not installed")));
             const meta = `${p.description} (${p.phase} · ~${p.estimated_size_mb} MB · ${p.license} · ${statusText})`;
             const controls = [];
             if (p.installed) {
@@ -5883,9 +5981,21 @@ async function openSettings(tab = null, adding = null) {
                 } catch (err) { toast(err.message); rm.disabled = false; }
               });
               controls.push(sw, rm);
+            } else if (p.status === "builtin_active") {
+              controls.push(el("span", "pill", "Built-in · Active"));
             } else {
-              const badge = el("span", "pill", statusText);
-              controls.push(badge);
+              const instBtn = el("button", "btn", p.builtin ? "Activate" : "Install");
+              instBtn.type = "button";
+              instBtn.addEventListener("click", async () => {
+                instBtn.disabled = true;
+                instBtn.textContent = p.builtin ? "Activating…" : "Installing…";
+                try {
+                  const res = await api("/api/toolpacks/install", { id: p.id });
+                  toast(res.message || (res.ok ? `${p.name} ready` : `Could not install ${p.name}`));
+                  if (res.snapshot) renderPacks(res.snapshot);
+                } catch (err) { toast(err.message); renderPacks(snap); }
+              });
+              controls.push(instBtn);
             }
             boxWrap.append(card(p.name, meta, ...controls));
           }

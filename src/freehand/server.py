@@ -1209,6 +1209,33 @@ class Handler(BaseHTTPRequestHandler):
                 return hub.toolpacks.set_flag(flag_name, enabled)
             except toolpacks.ToolPackError as exc:
                 raise ApiError(400, str(exc)) from None
+        if parts == ["api", "toolpacks", "flags", "all"]:
+            enabled = data.get("enabled")
+            if type(enabled) is not bool:
+                raise ApiError(400, "enabled must be a boolean.")
+            try:
+                return hub.toolpacks.set_all_flags(enabled)
+            except toolpacks.ToolPackError as exc:
+                raise ApiError(400, str(exc)) from None
+        if parts == ["api", "toolpacks", "storage"]:
+            loc = data.get("location")
+            thr = data.get("overflow_threshold_gb")
+            try:
+                return hub.toolpacks.set_storage_policy(
+                    location=str(loc) if loc is not None else None,
+                    overflow_threshold_gb=int(thr) if thr is not None else None,
+                )
+            except (toolpacks.ToolPackError, ValueError, TypeError) as exc:
+                raise ApiError(400, str(exc)) from None
+        if parts == ["api", "toolpacks", "install"]:
+            pack_id = str(data.get("id") or "")
+            run_shell = data.get("run_shell", True)
+            if type(run_shell) is not bool:
+                raise ApiError(400, "run_shell must be a boolean.")
+            try:
+                return hub.toolpacks.one_click_install(pack_id, run_shell=run_shell)
+            except toolpacks.ToolPackError as exc:
+                raise ApiError(400, str(exc)) from None
         if parts == ["api", "toolpacks", "action"]:
             pack_id = str(data.get("id") or "")
             action = str(data.get("action") or "")
