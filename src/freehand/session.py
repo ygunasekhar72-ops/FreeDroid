@@ -1036,9 +1036,24 @@ def front_matter(text: str) -> dict[str, str]:
     return out
 
 
+def builtin_skill_dirs() -> list[Path]:
+    """Opt-in built-in skill directories gated by Phase 1 feature flags."""
+    dirs: list[Path] = []
+    try:
+        from freehand import toolpacks
+        mgr = toolpacks.ToolPackManager()
+        if mgr.get_flag("skills_3d_game"):
+            p = Path(__file__).resolve().parent / "builtin_skills" / "3d_game"
+            if p.is_dir():
+                dirs.append(p)
+    except Exception:
+        pass
+    return dirs
+
+
 def skill_dirs(cwd: Path, project: bool = True) -> list[Path]:
-    """Where skills are looked for: the person's own, then (in a folder they trust) the repository's and cwd's."""
-    dirs = [auth.home() / "skills"]
+    """Where skills are looked for: enabled built-ins, the person's own, then (in a trusted folder) repo and cwd."""
+    dirs = [*builtin_skill_dirs(), auth.home() / "skills"]
     if project:
         cwd = cwd.resolve()
         for base in dict.fromkeys([git_root(cwd) or cwd, cwd]):

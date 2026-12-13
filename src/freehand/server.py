@@ -955,6 +955,16 @@ class Handler(BaseHTTPRequestHandler):
             self.json(advanced_terminal.detect_toolchain_status(hub.toolpacks.root))
         elif parts == ["api", "storage", "status"]:
             self.json(android_storage.storage_status(hub.toolpacks.root))
+        elif parts == ["api", "skills", "builtin"]:
+            enabled = hub.toolpacks.get_flag("skills_3d_game")
+            loaded = []
+            if enabled:
+                for root in session.builtin_skill_dirs():
+                    for f in sorted(root.glob("*/SKILL.md")):
+                        meta = session.front_matter(f.read_text(encoding="utf-8", errors="replace")[:8000])
+                        loaded.append({"name": meta.get("name") or f.parent.name,
+                                       "description": " ".join((meta.get("description") or "").split())[:300]})
+            self.json({"enabled": enabled, "skills": loaded, "tools": ["freehand.tools.mesh3d"] if enabled else []})
         elif parts == ["api", "search"]:
             q = str(query.get("q") or "")[:200]
             self.json({"hits": hub.search(q), "projects": hub.found_projects(q, hub.location(query))})

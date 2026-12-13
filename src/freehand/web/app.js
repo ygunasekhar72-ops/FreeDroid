@@ -5816,6 +5816,15 @@ async function openSettings(tab = null, adding = null) {
               stWrap.replaceChildren(card("Android Storage Status", detail, ...controls));
             }).catch(() => {});
           }
+          if (snap.flag_values?.skills_3d_game) {
+            const skWrap = el("div", "skills3d-status");
+            boxWrap.append(skWrap);
+            api("/api/skills/builtin").then((bs) => {
+              if (!alive() || pane.dataset.tab !== "extensions") return;
+              const names = (bs.skills || []).map((s) => s.name).join(", ") || "none";
+              skWrap.replaceChildren(card("3D & Game Skills Active", `Loaded skills: ${names} · Tool: python3 -m freehand.tools.mesh3d`));
+            }).catch(() => {});
+          }
           boxWrap.append(el("h3", "", "Downloadable Tool Packs"));
           for (const p of snap.packs || []) {
             const statusText = p.status === "enabled" ? "Enabled" : (p.status === "disabled" ? "Disabled" : "Not installed");
