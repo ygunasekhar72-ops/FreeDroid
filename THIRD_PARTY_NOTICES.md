@@ -204,3 +204,27 @@ SOFTWARE.
 - **Used in:** Embedded CPython 3.11 runtime and Android build plugin (`android/build.gradle.kts`, `android/app/build.gradle.kts`)
 - **Source:** https://github.com/chaquo/chaquopy
 - **License:** MIT License (https://github.com/chaquo/chaquopy/blob/master/LICENSE.txt)
+
+---
+
+## 10. Craft Anything (`storytold/craft-anything`) — Optional External Tool Pack
+
+- **Used in:** Opt-in Reverse Engineering MCP integration (`src/freehand/integrations/re_pack.py`), disabled by default and not bundled in the base APK.
+- **Source:** https://github.com/storytold/craft-anything
+- **License:** Dual-licensed under MIT License or Apache License, Version 2.0.
+
+---
+
+## 11. REA — Reverse Engineer Anything (`morluto/rea`) — Optional External Tool Pack
+
+- **Used in:** Opt-in Reverse Engineering MCP integration (`src/freehand/integrations/re_pack.py`), disabled by default and not bundled in the base APK.
+- **Source:** https://github.com/morluto/rea
+- **License:** MIT License.
+
+---
+
+## 12. NeDO — Neural Deformable Optimizer (`zhojyu/nedo`) — Optional Remote GPU Worker Integration
+
+- **Used in:** Opt-in Remote GPU Worker MCP bridge (`src/freehand/integrations/nedo_bridge.py`, `src/freehand/integrations/nedo_mcp.py`), disabled by default. No `zhojyu/nedo` code, checkpoints, or datasets are bundled in the FreeDroid APK; users who connect an external Colab/cloud GPU worker download and run `zhojyu/nedo` directly on their own worker.
+- **Source:** https://github.com/zhojyu/nedo
+- **License:** Source code is licensed under Apache License, Version 2.0. Pretrained model checkpoints (`checkpoints/2026-12-05.pt`) and example datasets (`nedo-examples.zip`) are governed by `zhojyu/nedo`'s separate non-commercial / research-only terms (see https://github.com/zhojyu/nedo/issues/3).
