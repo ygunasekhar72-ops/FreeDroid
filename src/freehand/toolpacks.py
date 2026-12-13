@@ -285,6 +285,20 @@ class ToolPackManager:
         self.staging_dir = self.root / "staging"
         self.registry_path = self.root / "registry.json"
         self._lock = threading.RLock()
+        self._job_lock = threading.RLock()
+        self._install_job: dict[str, Any] = {
+            "active": False,
+            "status": "idle",
+            "pack_id": "",
+            "current_pack": "",
+            "current_label": "",
+            "step": 0,
+            "total_steps": 0,
+            "percent": 0,
+            "logs": [],
+            "results": {},
+            "error": "",
+        }
 
     def _ensure_dirs(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
@@ -479,6 +493,143 @@ class ToolPackManager:
             "message": msg,
             "snapshot": self.snapshot(),
         }
+
+    def get_install_job_status(self) -> dict[str, Any]:
+        """Return live progress, percent, current step, and streaming log tail of the active installer job."""
+        with self._job_lock:
+            job = dict(self._install_job)
+            job["logs"] = list(self._install_job["logs"])
+            job["results"] = dict(self._install_job["results"])
+        job["snapshot"] = self.snapshot()
+        return job
+
+    def start_install_job(self, pack_id: str, *, run_shell: bool = True) -> dict[str, Any]:
+        """Start a non-blocking background installation job with live stdout/stderr streaming."""
+        if pack_id != "all":
+            pid = validate_pack_id(pack_id)
+            if pid not in PACK_CATALOG:
+                raise ToolPackError(f"Unknown tool pack: {pid!r}")
+            targets = [pid]
+        else:
+            targets = list(PACK_CATALOG.keys())
+
+        with self._job_lock:
+            if self._install_job.get("active"):
+                return self.get_install_job_status()
+            self._install_job = {
+                "active": True,
+                "status": "running",
+                "pack_id": pack_id,
+                "current_pack": targets[0],
+                "current_label": PACK_CATALOG[targets[0]]["name"],
+                "step": 0,
+                "total_steps": len(targets),
+                "percent": 2,
+                "logs": [f"Starting setup for {len(targets)} item(s)…"],
+                "results": {},
+                "error": "",
+            }
+
+        def _append_log(line: str) -> None:
+            clean = line.strip()
+            if not clean:
+                return
+            with self._job_lock:
+                self._install_job["logs"].append(clean[:300])
+                if len(self._install_job["logs"]) > 80:
+                    self._install_job["logs"] = self._install_job["logs"][-80:]
+
+        def _worker() -> None:
+            from freehand.runtime import advanced_terminal, mobile_sandbox
+            if pack_id == "all":
+                self.set_all_flags(True)
+                _append_log("Enabled all extension capabilities.")
+            all_ok = True
+            total = len(targets)
+            for idx, pid in enumerate(targets, start=1):
+                meta = PACK_CATALOG[pid]
+                with self._job_lock:
+                    self._install_job["current_pack"] = pid
+                    self._install_job["current_label"] = meta["name"]
+                    self._install_job["step"] = idx
+                    self._install_job["percent"] = max(5, int(((idx - 1) / total) * 100) + 4)
+
+                req_flag = meta.get("requires_flag")
+                if req_flag and req_flag in FEATURE_FLAGS:
+                    self.set_flag(req_flag, True)
+
+                if meta.get("builtin"):
+                    msg = f"{meta['name']} is built-in and active."
+                    _append_log(f"[{idx}/{total}] {msg}")
+                    with self._job_lock:
+                        self._install_job["results"][pid] = {"ok": True, "message": msg}
+                        self._install_job["percent"] = int((idx / total) * 100)
+                    continue
+
+                if pid == "craft-anything":
+                    msg = "Enabled MCP slot (ready once aarch64 binary is placed, or use REA)."
+                    _append_log(f"[{idx}/{total}] {meta['name']}: {msg}")
+                    with self._job_lock:
+                        self._install_job["results"][pid] = {"ok": True, "message": msg}
+                        self._install_job["percent"] = int((idx / total) * 100)
+                    continue
+
+                cmd = (
+                    advanced_terminal.build_toolchain_install_command()
+                    if pid == "desktop-toolchain"
+                    else "npm install -g rea-agents"
+                )
+                _append_log(f"[{idx}/{total}] Installing {meta['name']}…")
+                _append_log(f"$ {cmd}")
+                if not run_shell:
+                    with self._job_lock:
+                        self._install_job["results"][pid] = {"ok": True, "message": f"Ready: {cmd}"}
+                        self._install_job["percent"] = int((idx / total) * 100)
+                    continue
+
+                env = mobile_sandbox.scrub_sandbox_env(dict(os.environ))
+                argv = ["/bin/sh", "-c", cmd]
+                cwd: Path | str | None = None
+                if mobile_sandbox.is_proot_configured():
+                    argv, cwd = mobile_sandbox.build_sandbox_exec_argv(argv, Path.cwd())
+                try:
+                    proc = subprocess.Popen(
+                        argv, env=env, cwd=cwd,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                    )
+                    assert proc.stdout is not None
+                    lines_seen = 0
+                    for raw_line in proc.stdout:
+                        redacted = mobile_sandbox.redact_secrets(raw_line)
+                        _append_log(redacted)
+                        lines_seen += 1
+                        # Smoothly advance progress within this step
+                        base_pct = int(((idx - 1) / total) * 100)
+                        step_span = max(1, int((1 / total) * 100) - 2)
+                        bump = min(step_span - 1, lines_seen)
+                        with self._job_lock:
+                            self._install_job["percent"] = max(self._install_job["percent"], base_pct + bump)
+                    rc = proc.wait(timeout=180)
+                    ok = rc == 0
+                    msg = f"{meta['name']} installed." if ok else f"Exited with code {rc}"
+                except Exception as exc:
+                    ok = False
+                    msg = f"Could not complete: {exc}"
+                if not ok:
+                    all_ok = False
+                _append_log(f"[{idx}/{total}] {meta['name']}: {msg}")
+                with self._job_lock:
+                    self._install_job["results"][pid] = {"ok": ok, "message": msg}
+                    self._install_job["percent"] = int((idx / total) * 100)
+
+            with self._job_lock:
+                self._install_job["active"] = False
+                self._install_job["percent"] = 100
+                self._install_job["status"] = "done" if all_ok else "partial"
+                self._install_job["current_label"] = "All extensions ready" if all_ok else "Completed with warnings"
+
+        threading.Thread(target=_worker, name="freedroid-pack-installer", daemon=True).start()
+        return self.get_install_job_status()
 
     def install_local_archive(
         self,

@@ -1,4 +1,4 @@
-"""Phase 7 release-readiness, hardening & v0.2.1 one-click UX tests for FreeDroid."""
+"""Phase 7 release-readiness, hardening & v0.2.2 one-click UX tests for FreeDroid."""
 from __future__ import annotations
 
 import json
@@ -18,14 +18,14 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def test_v021_version_consistency():
-    assert freehand.__version__ == "0.2.1"
+    assert freehand.__version__ == "0.2.2"
 
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "0.2.1"' in pyproject
+    assert 'version = "0.2.2"' in pyproject
 
     gradle = (REPO_ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.1")' in gradle
-    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 3)' in gradle
+    assert 'versionName = (System.getenv("ANDROID_VERSION_NAME") ?: "0.2.2")' in gradle
+    assert 'versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 4)' in gradle
 
 
 def test_third_party_notices_cover_all_v020_integrations():
@@ -144,7 +144,9 @@ def test_v021_ui_discovery_and_device_storage_contracts():
     app_js = (REPO_ROOT / "src" / "freehand" / "web" / "app.js").read_text(encoding="utf-8")
     wb_js = (REPO_ROOT / "src" / "freehand" / "web" / "workbench.js").read_text(encoding="utf-8")
     assert "welcome-ext-notice" in app_js
-    assert "Quick Setup (One-Click)" in app_js
+    assert "Quick Setup" in app_js
+    assert "(${f.phase})" not in app_js
+    assert "live-installer-card" in app_js
     assert "Tool Pack Storage & Offload" in app_js
     assert "Built-in · Active" in app_js
     assert "free on device" in wb_js
@@ -163,3 +165,21 @@ def test_no_hardcoded_secrets_or_tokens_in_source():
         content = path.read_text(encoding="utf-8", errors="replace")
         for pat in secret_patterns:
             assert not pat.search(content), f"Potential hardcoded secret found in {path}"
+
+
+def test_live_async_install_job_progress_and_logs(tmp_path: Path):
+    import time
+    mgr = toolpacks.ToolPackManager(tmp_path / "tp")
+    job = mgr.start_install_job("all", run_shell=False)
+    assert job["total_steps"] == 5
+    for _ in range(40):
+        st = mgr.get_install_job_status()
+        if not st["active"]:
+            break
+        time.sleep(0.05)
+    final = mgr.get_install_job_status()
+    assert final["active"] is False
+    assert final["status"] == "done"
+    assert final["percent"] == 100
+    assert len(final["logs"]) >= 5
+    assert set(final["results"].keys()) == set(toolpacks.PACK_CATALOG.keys())

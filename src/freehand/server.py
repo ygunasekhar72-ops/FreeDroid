@@ -951,6 +951,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json(hub.settings(hub.location(query)))
         elif parts == ["api", "toolpacks"]:
             self.json(hub.toolpacks.snapshot())
+        elif parts == ["api", "toolpacks", "install", "status"]:
+            self.json(hub.toolpacks.get_install_job_status())
         elif parts == ["api", "terminal", "status"]:
             self.json(advanced_terminal.detect_toolchain_status(hub.toolpacks.root))
         elif parts == ["api", "storage", "status"]:
@@ -1230,9 +1232,12 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "toolpacks", "install"]:
             pack_id = str(data.get("id") or "")
             run_shell = data.get("run_shell", True)
-            if type(run_shell) is not bool:
-                raise ApiError(400, "run_shell must be a boolean.")
+            use_async = data.get("async", False)
+            if type(run_shell) is not bool or type(use_async) is not bool:
+                raise ApiError(400, "run_shell and async must be booleans.")
             try:
+                if use_async:
+                    return hub.toolpacks.start_install_job(pack_id, run_shell=run_shell)
                 return hub.toolpacks.one_click_install(pack_id, run_shell=run_shell)
             except toolpacks.ToolPackError as exc:
                 raise ApiError(400, str(exc)) from None

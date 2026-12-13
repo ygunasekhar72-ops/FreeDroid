@@ -3334,7 +3334,7 @@ function welcome(still = false) {
     extNotice.style.cssText = "margin-top:16px;max-width:440px;width:100%;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.06));text-align:left;";
     const topRow = el("div");
     topRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;";
-    topRow.append(el("b", "", "New in v0.2.1 · Opt-In Extensions"));
+    topRow.append(el("b", "", "New in FreeDroid · Extensions"));
     const dismissBtn = el("button", "btn", "×");
     dismissBtn.type = "button";
     dismissBtn.title = "Dismiss";
@@ -3355,7 +3355,7 @@ function welcome(still = false) {
       try {
         await api("/api/toolpacks/flags/all", { enabled: true });
         localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
-        toast("All v0.2.1 extensions activated");
+        toast("All extensions activated");
         extNotice.remove();
         openSettings("extensions");
       } catch (err) { toast(err.message); actAll.disabled = false; }
@@ -5430,7 +5430,7 @@ const SETTINGS_HEADS = {
   context: ["Context", "What happens when a long conversation outgrows the model's context window."],
   mcp: ["MCP servers", "Tools from MCP servers. The model reaches them from bash with freehand mcp."],
   skills: ["Skills", "Instructions you keep for particular kinds of task, read by the model when one matches."],
-  extensions: ["Extensions & Feature Flags", "Opt-in v0.2+ capabilities and downloadable tool packs. Everything defaults to Off to keep v0.1.4 fast and untouched."],
+  extensions: ["Extensions", "Opt-in capabilities and downloadable tool packs. Turn on what you need—everything stays off by default."],
   usage: ["Usage", "What your conversations cost, estimated from the tokens they used."],
   workspaces: ["Workspaces", "Folders FreeDroid made so a conversation could work apart from your checkout."],
   trash: ["Trash", "Deleted conversations, with their history, until you delete them for good."],
@@ -5813,8 +5813,62 @@ async function openSettings(tab = null, adding = null) {
         const renderPacks = (snap) => {
           if (!alive() || pane.dataset.tab !== "extensions") return;
           boxWrap.replaceChildren();
+          let pollTimer = null;
+          const liveWrap = el("div", "live-installer-wrap");
+          const renderLiveJob = (job) => {
+            if (!alive() || pane.dataset.tab !== "extensions") {
+              if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+              return;
+            }
+            if (!job || job.status === "idle") { liveWrap.replaceChildren(); return; }
+            const panel = el("div", "live-installer-card");
+            panel.style.cssText = "margin:10px 0 14px 0;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.05));";
+            const hdr = el("div");
+            hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;";
+            const stepTxt = job.total_steps ? ` (${job.step}/${job.total_steps})` : "";
+            const stateLabel = job.active ? `Installing ${job.current_label || ""}${stepTxt}` : (job.status === "done" ? "Installation complete" : "Finished with notices");
+            hdr.append(el("b", "", stateLabel), el("span", "mono", `${job.percent ?? 0}%`));
+            const track = el("div");
+            track.style.cssText = "width:100%;height:7px;border-radius:99px;background:rgba(128,128,128,.2);overflow:hidden;margin-bottom:8px;";
+            const fill = el("div");
+            fill.style.cssText = `height:100%;width:${Math.max(2, Math.min(100, job.percent ?? 0))}%;background:var(--accent, #6333ff);transition:width .25s ease;`;
+            track.append(fill);
+            const logBox = el("pre", "mono");
+            logBox.style.cssText = "margin:0;padding:8px 10px;max-height:140px;overflow:auto;font-size:11px;line-height:1.45;border-radius:10px;background:rgba(0,0,0,.06);white-space:pre-wrap;word-break:break-word;";
+            logBox.textContent = (job.logs || []).slice(-18).join("\n") || "Preparing…";
+            panel.append(hdr, track, logBox);
+            liveWrap.replaceChildren(panel);
+            logBox.scrollTop = logBox.scrollHeight;
+            if (job.active) {
+              if (pollTimer) clearTimeout(pollTimer);
+              pollTimer = setTimeout(() => {
+                api("/api/toolpacks/install/status").then((nextJob) => {
+                  renderLiveJob(nextJob);
+                  if (!nextJob.active && nextJob.snapshot) {
+                    toast(nextJob.status === "done" ? "Installation complete" : "Setup finished (check log)");
+                    renderPacks(nextJob.snapshot);
+                  }
+                }).catch(() => {});
+              }, 750);
+            }
+          };
+          const startInstall = async (packId) => {
+            try {
+              const job = await api("/api/toolpacks/install", { id: packId, async: true });
+              renderLiveJob(job);
+            } catch (err) { toast(err.message); }
+          };
+
           const activeCount = snap.summary?.flags_enabled ?? 0;
           const totalCount = snap.summary?.flags_total ?? (snap.flags || []).length;
+          const quickCard = el("div", "quick-setup-card");
+          quickCard.style.cssText = "margin:4px 0 14px 0;padding:14px;border:1px solid var(--line, rgba(128,128,128,.26));border-radius:14px;";
+          const qTitle = el("b", "", "Quick Setup");
+          qTitle.style.cssText = "display:block;font-size:14.5px;margin-bottom:3px;";
+          const qSub = el("div", "", `${activeCount}/${totalCount} extensions active · Enable or install everything in one tap.`);
+          qSub.style.cssText = "font-size:12.5px;opacity:.75;margin-bottom:10px;";
+          const qBtns = el("div");
+          qBtns.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
           const actAllBtn = el("button", "btn", "Activate All");
           actAllBtn.type = "button";
           actAllBtn.disabled = activeCount === totalCount;
@@ -5828,15 +5882,7 @@ async function openSettings(tab = null, adding = null) {
           });
           const instAllBtn = el("button", "btn", "Install All");
           instAllBtn.type = "button";
-          instAllBtn.addEventListener("click", async () => {
-            instAllBtn.disabled = true;
-            instAllBtn.textContent = "Installing…";
-            try {
-              const res = await api("/api/toolpacks/install", { id: "all" });
-              toast(res.ok ? "All extensions activated & installed" : "Extensions activated (some packs need internet/PRoot)");
-              if (res.snapshot) renderPacks(res.snapshot);
-            } catch (err) { toast(err.message); renderPacks(snap); }
-          });
+          instAllBtn.addEventListener("click", () => startInstall("all"));
           const resetBtn = el("button", "btn", "Reset Off");
           resetBtn.type = "button";
           resetBtn.disabled = activeCount === 0;
@@ -5848,8 +5894,14 @@ async function openSettings(tab = null, adding = null) {
               renderPacks(updated);
             } catch (err) { toast(err.message); resetBtn.disabled = false; }
           });
-          boxWrap.append(card("Quick Setup (One-Click)", `${activeCount}/${totalCount} extensions active · Enable or install everything in one tap.`, actAllBtn, instAllBtn, resetBtn));
-          boxWrap.append(el("h3", "", "Feature Flags (Opt-In)"));
+          qBtns.append(actAllBtn, instAllBtn, resetBtn);
+          quickCard.append(qTitle, qSub, qBtns);
+          boxWrap.append(quickCard, liveWrap);
+          api("/api/toolpacks/install/status").then((job) => {
+            if (job && (job.active || (job.logs && job.logs.length))) renderLiveJob(job);
+          }).catch(() => {});
+
+          boxWrap.append(el("h3", "", "Capabilities"));
           for (const f of snap.flags || []) {
             const sw = toggle(f.enabled, async (next) => {
               sw.disabled = true;
@@ -5861,7 +5913,7 @@ async function openSettings(tab = null, adding = null) {
                 renderPacks(snap);
               }
             }, f.label);
-            boxWrap.append(card(`${f.label} (${f.phase})`, f.detail, sw));
+            boxWrap.append(card(f.label, f.detail, sw));
           }
           if (snap.flag_values?.advanced_terminal) {
             const tcWrap = el("div", "toolchain-status");
@@ -5961,7 +6013,7 @@ async function openSettings(tab = null, adding = null) {
               : (p.status === "disabled" ? "Disabled"
                 : (p.status === "builtin_active" ? "Built-in · Active"
                   : (p.status === "builtin" ? "Built-in" : "Not installed")));
-            const meta = `${p.description} (${p.phase} · ~${p.estimated_size_mb} MB · ${p.license} · ${statusText})`;
+            const meta = `${p.description} (~${p.estimated_size_mb} MB · ${p.license} · ${statusText})`;
             const controls = [];
             if (p.installed) {
               const sw = toggle(p.enabled, async (next) => {
@@ -5987,13 +6039,16 @@ async function openSettings(tab = null, adding = null) {
               const instBtn = el("button", "btn", p.builtin ? "Activate" : "Install");
               instBtn.type = "button";
               instBtn.addEventListener("click", async () => {
-                instBtn.disabled = true;
-                instBtn.textContent = p.builtin ? "Activating…" : "Installing…";
-                try {
-                  const res = await api("/api/toolpacks/install", { id: p.id });
-                  toast(res.message || (res.ok ? `${p.name} ready` : `Could not install ${p.name}`));
-                  if (res.snapshot) renderPacks(res.snapshot);
-                } catch (err) { toast(err.message); renderPacks(snap); }
+                if (p.builtin) {
+                  instBtn.disabled = true;
+                  try {
+                    const res = await api("/api/toolpacks/install", { id: p.id });
+                    toast(res.message || `${p.name} active`);
+                    if (res.snapshot) renderPacks(res.snapshot);
+                  } catch (err) { toast(err.message); renderPacks(snap); }
+                } else {
+                  startInstall(p.id);
+                }
               });
               controls.push(instBtn);
             }

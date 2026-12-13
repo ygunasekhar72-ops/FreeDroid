@@ -26,7 +26,7 @@
 
 <p>
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest">
-    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.2.1-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
+    <img src="https://img.shields.io/badge/DOWNLOAD%20FREEDROID%20APK-v0.2.2-6333FF?style=for-the-badge&logo=android&logoColor=white" alt="Download FreeDroid APK" />
   </a>
 </p>
 
@@ -123,7 +123,7 @@ Read the full threat model in **[SECURITY.md](SECURITY.md)**.
 
 ## Install FreeDroid APK on Android
 
-1. Download the latest signed **`FreeDroid-v0.2.1-release.apk`** (`arm64-v8a`, ~19.6 MB) from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**.
+1. Download the latest signed **`FreeDroid-v0.2.2-release.apk`** (`arm64-v8a`, ~19.6 MB) from **[GitHub Releases](https://github.com/ygunasekhar72-ops/FreeDroid/releases/latest)**.
 2. Open the APK on your Android phone (Android 10+ / `arm64-v8a`) and allow installation from your browser or Files app.
 3. Launch **FreeDroid**, add your preferred AI provider (**ChatGPT / OpenAI**, **Anthropic Claude**, **Google Gemini**, **GitHub Copilot**, or any **Custom OpenAI-compatible endpoint**), and start building directly on your phone.
 
