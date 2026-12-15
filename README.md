@@ -149,6 +149,6 @@ cd android
 
 ## License & Attribution
 
-- **FreeDroid:** `Copyright (c) 2026 Y Guna Sekhar` — licensed under the **[MIT License](LICENSE)**.
+- **FreeDroid:** `Copyright (c) 2026 FreeDroid Contributors` — licensed under the **[MIT License](LICENSE)**.
 - **Upstream Microsoft FreeHand (`src/freehand/`):** Remains under the **MIT License** (`Copyright (c) Microsoft Corporation`). See [LICENSE](LICENSE).
 - **Third-Party Notices (PRoot GPL-2.0, Alpine Linux, Chaquopy, etc.):** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). All license notices are also bundled inside the APK under `assets/licenses/`.
