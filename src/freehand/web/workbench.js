@@ -1440,11 +1440,21 @@
               .then((d) => { data = d; if (active(body)) draw(); }), "copilot"), "ink"));
           }
           if (signs(p)) {
-            if (p.credential?.ready) return sub(tr("ChatGPT", "ChatGPT"), tr("Signed in with your ChatGPT plan.",
-              "已用你的 ChatGPT 订阅登录。"));
+            const refreshChatgpt = () => request("connections").then((d) => {
+              data = d; view.models = null; drawModel(); if (active(body)) draw();
+            });
+            if (p.credential?.ready) {
+              const accounts = Array.isArray(data.chatgpt_accounts) ? data.chatgpt_accounts : [];
+              const activeAcct = accounts.find((a) => a.active);
+              const detail = activeAcct?.email
+                ? tr(`Signed in as ${activeAcct.email}.`, `已登录为 ${activeAcct.email}。`)
+                : tr("Signed in with your ChatGPT plan.", "已用你的 ChatGPT 订阅登录。");
+              return sub(tr("ChatGPT", "ChatGPT"), detail,
+                button(tr("Switch account", "切换账号"), () => signIn(refreshChatgpt, "chatgpt", false, true)));
+            }
             return sub(tr("ChatGPT", "ChatGPT"), tr("Sign in with your ChatGPT plan to use it.",
               "用你的 ChatGPT 订阅登录后即可使用。"), button(tr("Sign in with ChatGPT", "使用 ChatGPT 登录"),
-              () => signIn(() => request("connections").then((d) => { data = d; if (active(body)) draw(); })), "ink"));
+              () => signIn(refreshChatgpt, "chatgpt", false, true), "ink"));
           }
           // Vertex AI: Google's own tools keep the sign-in; there is no key to paste here
           if (p.config.auth === "google") return sub(tr("Google Cloud sign-in", "Google Cloud 登录"),
@@ -1859,20 +1869,34 @@
           button(ready ? tr("Add", "添加") : tr("Sign in with GitHub", "使用 GitHub 登录"),
             () => ready ? create() : signIn(create, "copilot"), "ink")));
         } else if (preset.id === "chatgpt") {
-          const ready = data.items.some((p) => serviceOf(p)?.id === "chatgpt" && p.credential?.ready);
-          const controls = [button(tr("Sign in with ChatGPT", "使用 ChatGPT 登录"), () => signIn(create), "ink")];
-          if (ready) controls.unshift(button(tr("Add with current sign-in", "使用当前登录添加"), create));
+          const existingChatgpt = data.items.find((p) => serviceOf(p)?.id === "chatgpt");
+          const ready = Boolean(existingChatgpt?.credential?.ready);
+          const afterReplace = async () => {
+            await loadOverview();
+            view.models = null; drawModel();
+            data = await request("connections");
+            modelsView.adding = null;
+            modelsView.open = existingChatgpt?.id || null;
+            if (active(body)) draw();
+            toast(tr("ChatGPT account replaced", "已更换 ChatGPT 账号"));
+          };
+          const controls = [button(
+            ready ? tr("Replace with another account", "更换其他账号登录") : tr("Sign in with ChatGPT", "使用 ChatGPT 登录"),
+            () => signIn(existingChatgpt ? afterReplace : create, "chatgpt", false, true), "ink")];
           nodes.push(actions(ready
-            ? tr("Already signed in with ChatGPT, or sign in again in your browser.",
-              "已登录 ChatGPT，或在浏览器中重新登录。")
+            ? tr("Opens ChatGPT login in your browser and replaces the current account.",
+              "将在浏览器中打开 ChatGPT 登录页并替换当前账号。")
             : tr("Opens ChatGPT in your browser to sign in.", "将在浏览器中打开 ChatGPT 登录。"),
             ...controls));
         } else nodes.push(actions("", button(tr("Add connection", "添加连接"), create, "ink")));
         return nodes;
       };
       // SDK startup can take time on first use; keep polling until the device code is ready.
-      const signIn = async (then, service = "chatgpt", agreed = false) => {
-        let { signin } = await api("/api/login", agreed ? { service, allow_plaintext: true } : { service });
+      const signIn = async (then, service = "chatgpt", agreed = false, newAccount = false) => {
+        const loginPayload = { service };
+        if (agreed) loginPayload.allow_plaintext = true;
+        if (newAccount) loginPayload.new_account = true;
+        let { signin } = await api("/api/login", loginPayload);
         if (signin?.consent) {
           // Copilot's runtime runs with its keychain off: the person agrees to a credential file before any device
           // code is issued, instead of authorizing on GitHub and being refused afterwards.

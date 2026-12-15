@@ -643,9 +643,10 @@ class Hub:
         ready.wait(1)
         return dict(state)
 
-    def sign_in(self) -> dict[str, Any]:
+    def sign_in(self, new_account: bool = False) -> dict[str, Any]:
         """Start the ChatGPT sign-in: the browser part happens at the address returned, and settings() says when
-        it is done."""
+        it is done. When *new_account* is True, forces a fresh dynamic registration and login prompt so the user
+        can add or switch to a second ChatGPT account."""
         state: dict[str, Any] = {"url": None, "error": None, "done": False}
         ready = threading.Event()
 
@@ -655,7 +656,7 @@ class Hub:
 
         def run() -> None:
             try:
-                auth.login(auth.Store(), open_browser=opened, notify=lambda text: None)
+                auth.login(auth.Store(), new_account=new_account, open_browser=opened, notify=lambda text: None)
                 state["done"] = True
             except Exception as exc:  # noqa: BLE001  (AuthError, a port in use, no network: all are told to the person)
                 state["error"] = str(exc) or exc.__class__.__name__
@@ -1447,7 +1448,7 @@ class Handler(BaseHTTPRequestHandler):
             return hub.settings(hub.location(data))
         if parts == ["api", "login"]:
             if data.get("service") == "chatgpt":
-                return {"signin": hub.sign_in()}
+                return {"signin": hub.sign_in(new_account=bool(data.get("new_account")))}
             if data.get("service") == "copilot":
                 return {"signin": hub.sign_in_copilot(data.get("allow_plaintext") is True)}
             hub.save_key(str(data.get("service")), str(data.get("key") or ""),
@@ -1459,6 +1460,13 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "logout"]:
             hub.sign_out(str(data.get("service")))
             return hub.settings(hub.location(data))
+        if parts == ["api", "chatgpt", "account"]:
+            from freehand import connections
+            try:
+                auth.Store().switch_account(str(data.get("subject") or ""))
+            except auth.AuthError as exc:
+                raise ApiError(400, str(exc)) from None
+            return connections.overview()
         if parts == ["api", "mcp"]:
             name, raw = str(data.get("name") or ""), session.read_settings().get("mcp_servers")
             raw = raw if isinstance(raw, dict) else {}

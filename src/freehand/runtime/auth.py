@@ -189,6 +189,32 @@ class Store:
         acct = self.active()
         return bool(acct and acct.get("refresh_token") and acct.get("plan_usage"))
 
+    def accounts_list(self) -> list[dict[str, Any]]:
+        """All saved ChatGPT accounts that hold a usable refresh token, active account first."""
+        data = self.load()
+        active_sub = data.get("active")
+        out: list[dict[str, Any]] = []
+        for sub, acct in (data.get("accounts") or {}).items():
+            if not isinstance(acct, dict) or not acct.get("refresh_token") or not acct.get("plan_usage"):
+                continue
+            out.append({"subject": sub, "email": acct.get("email") or sub, "active": sub == active_sub})
+        out.sort(key=lambda item: (not item["active"], (item["email"] or "").lower()))
+        return out
+
+    def switch_account(self, subject: str) -> dict[str, Any]:
+        """Switch the active ChatGPT account to another already-signed-in subject."""
+        subject = (subject or "").strip()
+        if not subject:
+            raise AuthError("No ChatGPT account was selected.")
+        with self._locked():
+            data = self.load()
+            acct = (data.get("accounts") or {}).get(subject)
+            if not isinstance(acct, dict) or not acct.get("refresh_token"):
+                raise AuthError("That ChatGPT account is not signed in.")
+            data["active"] = subject
+            self.save(data)
+            return acct
+
     def api_keys(self) -> dict[str, str]:
         """API keys saved with `freehand login <provider>`, each under the name of the environment variable it
         stands in for (OPENAI_API_KEY, ANTHROPIC_API_KEY, ...)."""
@@ -381,6 +407,8 @@ def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
                 params["login_hint"] = existing["email"]
         else:
             params["agent_name_hint"] = AGENT_NAME          # first registration only
+            if new_account:
+                params["prompt"] = "login"                  # force fresh account login instead of reusing browser session
         url = f"{auth_base()}/api/accounts/authorize?{urllib.parse.urlencode(params)}"
         notify(f"Continue with ChatGPT in your browser. If it does not open, visit:\n{url}")
         if open_browser is None:
@@ -419,7 +447,10 @@ def login(store: Store, *, new_account: bool = False, port: int = DEFAULT_PORT,
     acct.update(subject=claims["sub"], email=claims.get("email"), issuer=claims.get("iss"),
                 client_id=issued, ext_agent_host_id=host_id)
     _apply_token_response(acct, token)
-    data["accounts"][claims["sub"]] = acct
+    if new_account:
+        data["accounts"] = {claims["sub"]: acct}
+    else:
+        data["accounts"][claims["sub"]] = acct
     data["active"] = claims["sub"]
     store.save(data)
     return acct, first

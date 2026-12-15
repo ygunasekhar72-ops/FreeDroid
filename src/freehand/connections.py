@@ -156,7 +156,7 @@ def overview() -> dict:
         {"id": "lmstudio", "name": "LM Studio (local)", "config": {"provider": providers.CHAT,
          "api_base": "http://localhost:1234/v1", "auth": "none"}},
     ]
-    return {"active": data["active_connection"], "items": items, "presets": presets}
+    return {"active": data["active_connection"], "items": items, "presets": presets, "chatgpt_accounts": auth.Store().accounts_list()}
 
 
 def validate(config: Any) -> dict:
