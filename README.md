@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/size-19.7%20MB-FF3377?style=flat-square&logo=android&logoColor=white" alt="19.7 MB APK" />
   <br />
   <img src="https://img.shields.io/badge/VirusTotal-0%2F52%20Clean-10B981?style=flat-square&logo=virustotal&logoColor=white" alt="VirusTotal 0/52 Clean" />
-  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%20%2F%20MIT%20Base-64748B?style=flat-square" alt="License" />
+  <img src="https://img.shields.io/badge/license-MIT-64748B?style=flat-square" alt="License" />
   <a href="https://github.com/ygunasekhar72-ops/FreeDroid/stargazers"><img src="https://img.shields.io/github/stars/ygunasekhar72-ops/FreeDroid?style=flat-square&color=F59E0B" alt="GitHub Stars" /></a>
 </p>
 
@@ -149,6 +149,6 @@ cd android
 
 ## License & Attribution
 
-- **FreeDroid Android App, Mobile Security Layer & Branding:** `Copyright (c) 2026 Y Guna Sekhar` — licensed under **[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)** (FreeDroid name & logo: All Rights Reserved). Commercial use, repackaging, or rebranding without written permission is prohibited. See [LICENSE-FREEDROID.md](LICENSE-FREEDROID.md).
+- **FreeDroid:** `Copyright (c) 2026 Y Guna Sekhar` — licensed under the **[MIT License](LICENSE)**.
 - **Upstream Microsoft FreeHand (`src/freehand/`):** Remains under the **MIT License** (`Copyright (c) Microsoft Corporation`). See [LICENSE](LICENSE).
 - **Third-Party Notices (PRoot GPL-2.0, Alpine Linux, Chaquopy, etc.):** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). All license notices are also bundled inside the APK under `assets/licenses/`.
