@@ -365,7 +365,7 @@ def picker_config(cid: str | None, cwd: Path) -> dict:
 
 
 def models(request: dict, cwd: Path) -> dict:
-    from freehand import ui
+    from freehand import web_helpers as ui
     cfg = picker_config(request.get("id"), cwd)
     try:
         names = ui.list_models(cfg)

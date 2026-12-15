@@ -20,6 +20,7 @@ from freehand.runtime.agent import plan_signs
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 MODELS_FRESH_S = 600
+PLAN_SERVICES = ("ChatGPT plan", "GitHub Copilot")
 WARM = True
 _models_seen: dict[tuple[str, ...], tuple[float, list[str]]] = {}
 _models_warming: set[tuple[str, ...]] = set()

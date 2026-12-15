@@ -358,7 +358,7 @@ class Workbench:
                              "partial": cut, "owners": owners})
             return {"items": rows, "free": shutil.disk_usage(auth.home()).free}
         if action in ("usage", "tasks"):
-            from freehand import ui                 # here, not at the top: ui is heavy and imports half the package
+            from freehand import web_helpers as ui  # stdlib-only helper module (no rich dependency on Android)
             rows = []
             seen = json.loads(workbench_state.read().get("freehand.seen", "{}"))
             for s in self.hub.listed_sessions():

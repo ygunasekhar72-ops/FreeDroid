@@ -428,10 +428,24 @@ def refresh_models(token: str, api_base: str, provider: str = providers.RESPONSE
                    timeout: float = 60) -> list[dict[str, Any]]:
     """Fetch the model list with its metadata (context windows) and cache it in $FREEHAND_HOME/models.json."""
     if provider == providers.ANTHROPIC:
-        with providers.anthropic_client(token, api_base, max_retries=0, timeout=timeout) as client:
-            # One page is enough for discovery; iterating the SDK pager can issue unbounded requests.
-            models = [{"slug": m.id, "display_name": m.display_name, "context_window": m.max_input_tokens,
-                       "visibility": "list"} for m in client.models.list(limit=1000).data]
+        try:
+            with providers.anthropic_client(token, api_base, max_retries=0, timeout=timeout) as client:
+                # One page is enough for discovery; iterating the SDK pager can issue unbounded requests.
+                models = [{"slug": m.id, "display_name": m.display_name, "context_window": m.max_input_tokens,
+                           "visibility": "list"} for m in client.models.list(limit=1000).data]
+        except ImportError:
+            import urllib.request
+            url = f"{api_base.rstrip('/')}/v1/models?limit=1000"
+            req = urllib.request.Request(url, headers={
+                "x-api-key": token,
+                "anthropic-version": "2023-06-01",
+                "Accept": "application/json",
+            })
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+            models = [{"slug": m.get("id"), "display_name": m.get("display_name") or m.get("id"),
+                       "context_window": m.get("max_input_tokens"), "visibility": "list"}
+                      for m in data.get("data") or [] if isinstance(m, dict) and m.get("id")]
     else:
         data = auth.get_json(f"{api_base.rstrip('/')}/models", token, timeout=timeout)
         models = data.get("models") or [
@@ -908,11 +922,11 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
             out += [*body, f"[{status}, {ev.get('duration_s')}s]", fence, ""]
             open_console = False
         elif kind == "transcript_edit" and ev.get("viewed"):
-            from freehand.ui import viewed_note
+            from freehand.web_helpers import viewed_note
             out += [f"> ◉ The model viewed {viewed_note(ev['viewed'])}", ""]
         elif kind == "transcript_edit":
             who = "You edited" if ev.get("when") == "between turns" else "The model edited"
-            from freehand.ui import edit_note
+            from freehand.web_helpers import edit_note
             note = edit_note({**ev, "before": ev.get("items_before"), "after": ev.get("items_after")})
             out += [f"> ↺ {who} the context: {note}", ""]
         elif kind == "interrupt":
