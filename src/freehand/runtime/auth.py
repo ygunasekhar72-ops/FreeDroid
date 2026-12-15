@@ -330,22 +330,58 @@ class _Callback:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _mobile_redirect_page(self, status: int, title: str, subtitle: str) -> None:
+                app_uri = "freedroid://auth-callback"
+                body = (
+                    "<!doctype html><meta charset=utf-8>"
+                    "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<title>FreeDroid</title>"
+                    "<body style='font-family:system-ui,-apple-system,sans-serif;background:#141417;color:#f3f4f6;"
+                    "display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center'>"
+                    "<div>"
+                    f"<p style='font-size:18px;font-weight:600;margin:0 0 10px'>{title}</p>"
+                    f"<p style='font-size:14px;opacity:.75;margin:0 0 22px'>{subtitle}</p>"
+                    f"<a href='{app_uri}' style='display:inline-block;padding:12px 24px;border-radius:999px;"
+                    "background:#ffffff;color:#141417;text-decoration:none;font-weight:600;font-size:14px'>Return to FreeDroid</a>"
+                    "</div>"
+                    f"<script>setTimeout(function(){{window.location.replace('{app_uri}');}},120);</script>"
+                    "</body>"
+                ).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
             def do_GET(self) -> None:
                 url = urllib.parse.urlsplit(self.path)
                 if url.path != CALLBACK_PATH:
                     self._page(404, "Not found.")
                     return
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+                is_android = os.environ.get("FREEHAND_MOBILE_ANDROID") == "1"
                 if q.get("state") != cb.state:              # validate state before anything else
-                    self._page(400, "This sign-in link does not match the pending Freehand sign-in.")
+                    if is_android:
+                        self._mobile_redirect_page(400, "Sign-in link expired", "Please return to FreeDroid and try again.")
+                    else:
+                        self._page(400, "This sign-in link does not match the pending Freehand sign-in.")
                     return
                 if q.get("error"):
-                    self._page(400, "ChatGPT was not connected. You can close this window.")
+                    if is_android:
+                        self._mobile_redirect_page(400, "ChatGPT was not connected", "Returning to FreeDroid…")
+                    else:
+                        self._page(400, "ChatGPT was not connected. You can close this window.")
                 elif not q.get("code"):
-                    self._page(400, "The callback did not contain an authorization code.")
+                    if is_android:
+                        self._mobile_redirect_page(400, "Missing authorization code", "Please return to FreeDroid and try again.")
+                    else:
+                        self._page(400, "The callback did not contain an authorization code.")
                     q = {"error": "missing_code"}
                 else:
-                    self._page(200, "Signed in. You can close this window and return to the terminal.")
+                    if is_android:
+                        self._mobile_redirect_page(200, "Signed in to ChatGPT", "Returning to FreeDroid…")
+                    else:
+                        self._page(200, "Signed in. You can close this window and return to the terminal.")
                 cb.result = q
                 cb.done.set()
 

@@ -43,3 +43,20 @@ def test_web_helpers_plan_services_and_export_fallback(monkeypatch):
     assert "ChatGPT plan" in web_helpers.PLAN_SERVICES
     assert "<pre>" in export._md("hello <world>")
     assert "&lt;world&gt;" in export._md("hello <world>")
+
+
+def test_oauth_callback_redirects_on_android(monkeypatch):
+    import urllib.request
+    from freehand.runtime import auth
+
+    monkeypatch.setenv("FREEHAND_MOBILE_ANDROID", "1")
+    cb = auth._Callback(state="state123", port=0)
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{cb.port}/auth/callback?code=abc&state=state123", timeout=5) as resp:
+            html = resp.read().decode("utf-8")
+        assert resp.status == 200
+        assert "freedroid://auth-callback" in html
+        assert "Return to FreeDroid" in html
+        assert cb.result.get("code") == "abc"
+    finally:
+        cb.close()

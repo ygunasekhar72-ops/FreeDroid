@@ -3330,46 +3330,56 @@ function welcome(still = false) {
     box.append(where);
   }
   if (localStorage.getItem("freedroid_v02_ext_notice_dismissed") !== "1") {
-    const extNotice = el("div", "welcome-ext-notice");
-    extNotice.style.cssText = "margin-top:16px;max-width:440px;width:100%;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.06));text-align:left;";
-    const topRow = el("div");
-    topRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;";
-    topRow.append(el("b", "", "New in FreeDroid · Extensions"));
-    const dismissBtn = el("button", "btn", "×");
-    dismissBtn.type = "button";
-    dismissBtn.title = "Dismiss";
-    dismissBtn.style.cssText = "padding:2px 8px;min-height:auto;font-size:14px;";
-    dismissBtn.addEventListener("click", () => {
-      localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
-      extNotice.remove();
-    });
-    topRow.append(dismissBtn);
-    const desc = el("p", "", "Unlock Advanced Terminal, Android Storage, 3D & Game Builder, and Official NeDO Physics.");
-    desc.style.cssText = "margin:0 0 10px 0;font-size:12.5px;opacity:.82;line-height:1.4;";
-    const actions = el("div");
-    actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
-    const actAll = el("button", "btn", "1-Click Activate All");
-    actAll.type = "button";
-    actAll.addEventListener("click", async () => {
-      actAll.disabled = true;
-      try {
-        await api("/api/toolpacks/flags/all", { enabled: true });
+    api("/api/toolpacks").then((snap) => {
+      if (!box.isConnected) return;
+      const enabled = snap?.summary?.flags_enabled ?? 0;
+      const total = snap?.summary?.flags_total ?? 0;
+      if (total > 0 && enabled >= total) {
         localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
-        toast("All extensions activated");
+        return;
+      }
+      if (localStorage.getItem("freedroid_v02_ext_notice_dismissed") === "1") return;
+      const extNotice = el("div", "welcome-ext-notice");
+      extNotice.style.cssText = "margin-top:16px;max-width:440px;width:100%;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.06));text-align:left;";
+      const topRow = el("div");
+      topRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;";
+      topRow.append(el("b", "", "New in FreeDroid · Extensions"));
+      const dismissBtn = el("button", "btn", "×");
+      dismissBtn.type = "button";
+      dismissBtn.title = "Dismiss";
+      dismissBtn.style.cssText = "padding:2px 8px;min-height:auto;font-size:14px;";
+      dismissBtn.addEventListener("click", () => {
+        localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
+        extNotice.remove();
+      });
+      topRow.append(dismissBtn);
+      const desc = el("p", "", "Unlock Advanced Terminal, Android Storage, 3D & Game Builder, and Official NeDO Physics.");
+      desc.style.cssText = "margin:0 0 10px 0;font-size:12.5px;opacity:.82;line-height:1.4;";
+      const actions = el("div");
+      actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+      const actAll = el("button", "btn", "1-Click Activate All");
+      actAll.type = "button";
+      actAll.addEventListener("click", async () => {
+        actAll.disabled = true;
+        try {
+          await api("/api/toolpacks/flags/all", { enabled: true });
+          localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
+          toast("All extensions activated");
+          extNotice.remove();
+          openSettings("extensions");
+        } catch (err) { toast(err.message); actAll.disabled = false; }
+      });
+      const openExt = el("button", "btn", "Open Extensions");
+      openExt.type = "button";
+      openExt.addEventListener("click", () => {
+        localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
         extNotice.remove();
         openSettings("extensions");
-      } catch (err) { toast(err.message); actAll.disabled = false; }
-    });
-    const openExt = el("button", "btn", "Open Extensions");
-    openExt.type = "button";
-    openExt.addEventListener("click", () => {
-      localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
-      extNotice.remove();
-      openSettings("extensions");
-    });
-    actions.append(actAll, openExt);
-    extNotice.append(topRow, desc, actions);
-    box.append(extNotice);
+      });
+      actions.append(actAll, openExt);
+      extNotice.append(topRow, desc, actions);
+      box.append(extNotice);
+    }).catch(() => {});
   }
   return box;
 }
@@ -5932,6 +5942,9 @@ async function openSettings(tab = null, adding = null) {
           // 1. Compact Quick Setup Bar
           const activeCount = snap.summary?.flags_enabled ?? 0;
           const totalCount = snap.summary?.flags_total ?? (snap.flags || []).length;
+          if (totalCount > 0 && activeCount >= totalCount) {
+            localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
+          }
           const allPacksReady = (snap.packs || []).every((p) => p.installed || p.status === "builtin_active");
           const quickCard = el("div", "quick-setup-card");
           quickCard.style.cssText = "margin:0 0 12px 0;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.24));border-radius:14px;";
@@ -5947,6 +5960,7 @@ async function openSettings(tab = null, adding = null) {
             actAllBtn.disabled = true;
             try {
               const updated = await api("/api/toolpacks/flags/all", { enabled: true });
+              localStorage.setItem("freedroid_v02_ext_notice_dismissed", "1");
               toast("All extensions activated");
               renderPacks(updated);
             } catch (err) { toast(err.message); actAllBtn.disabled = false; }
