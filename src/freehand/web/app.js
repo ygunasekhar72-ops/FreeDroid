@@ -3381,6 +3381,42 @@ function welcome(still = false) {
       box.append(extNotice);
     }).catch(() => {});
   }
+  api("/api/updates/check").then((upd) => {
+    if (!box.isConnected || !upd?.available || !upd?.latest) return;
+    if (localStorage.getItem("freedroid_update_dismissed") === String(upd.latest)) return;
+    const notice = el("div", "welcome-update-notice");
+    notice.style.cssText = "margin-top:12px;max-width:440px;width:100%;padding:12px 14px;border:1px solid var(--line, rgba(128,128,128,.28));border-radius:14px;background:var(--surface, rgba(128,128,128,.06));text-align:left;";
+    const topRow = el("div");
+    topRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;";
+    topRow.append(el("b", "", `Update available · v${upd.latest}`));
+    const dismissBtn = el("button", "btn", "×");
+    dismissBtn.type = "button";
+    dismissBtn.title = "Dismiss for this version";
+    dismissBtn.style.cssText = "padding:2px 8px;min-height:auto;font-size:14px;";
+    dismissBtn.addEventListener("click", () => {
+      localStorage.setItem("freedroid_update_dismissed", String(upd.latest));
+      notice.remove();
+    });
+    topRow.append(dismissBtn);
+    const desc = el("p", "", `A new version of FreeDroid is ready (you're on v${upd.current || ""}).`);
+    desc.style.cssText = "margin:0 0 10px 0;font-size:12.5px;opacity:.82;line-height:1.4;";
+    const actions = el("div");
+    actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+    const openUrl = (url) => {
+      if (!url) return;
+      if (window.freehandDesktop?.openExternal) window.freehandDesktop.openExternal(url);
+      else window.open(url, "_blank", "noopener");
+    };
+    const dlBtn = el("button", "btn", "Download APK");
+    dlBtn.type = "button";
+    dlBtn.addEventListener("click", () => openUrl(upd.apk_url || upd.release_url));
+    const notesBtn = el("button", "btn", "Release notes");
+    notesBtn.type = "button";
+    notesBtn.addEventListener("click", () => openUrl(upd.release_url || upd.apk_url));
+    actions.append(dlBtn, notesBtn);
+    notice.append(topRow, desc, actions);
+    box.append(notice);
+  }).catch(() => {});
   return box;
 }
 

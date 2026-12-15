@@ -2683,8 +2683,32 @@
           keepDraft(); saveDrafts(); await window.freehandStorage.flush(); await desktop.restartService();
         }
       })));
-      if (desktop?.checkUpdates) help.push(card(tr("Updates", "更新"), "", button(tr("Check for updates", "检查更新"),
-        async () => { const result = await desktop.checkUpdates(); toast(result.message); })));
+      if (desktop?.checkUpdates) {
+        const dlBtn = button(tr("Download update", "下载更新"), () => {});
+        dlBtn.hidden = true;
+        let latestUrl = "";
+        dlBtn.addEventListener("click", () => {
+          if (!latestUrl) return;
+          if (desktop?.openExternal) desktop.openExternal(latestUrl);
+          else window.open(latestUrl, "_blank", "noopener");
+        });
+        const checkBtn = button(tr("Check for updates", "检查更新"), async () => {
+          checkBtn.disabled = true;
+          try {
+            const result = await desktop.checkUpdates(true);
+            toast(result.message || tr("Checked for updates.", "已检查更新。"));
+            if (result?.available && (result.apk_url || result.release_url)) {
+              latestUrl = result.apk_url || result.release_url;
+              dlBtn.textContent = tr(`Download v${result.latest}`, `下载 v${result.latest}`);
+              dlBtn.hidden = false;
+            }
+          } finally {
+            checkBtn.disabled = false;
+          }
+        });
+        const updCard = card(tr("Updates", "更新"), "", checkBtn, dlBtn);
+        help.push(updCard);
+      }
       const config = card(tr("Configuration", "配置"), data.config_ok ? "" : data.config_error,
         value(data.config_ok ? tr("Valid", "有效") : tr("Invalid", "无效")));
       if (!data.config_ok) config.append(button(tr("Back up and reset…", "备份并重置…"), async () => {

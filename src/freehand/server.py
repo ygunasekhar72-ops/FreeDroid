@@ -1048,6 +1048,10 @@ class Handler(BaseHTTPRequestHandler):
                                         "mandatory": (meta.get("name") or f.parent.name) == session.MANDATORY_GAME_SKILL_NAME})
             self.json({"enabled": enabled, "skills": loaded, "core_skills": core_loaded,
                        "tools": ["freehand.tools.mesh3d"] if enabled else []})
+        elif parts == ["api", "updates", "check"]:
+            from freehand import updates
+            force = str(query.get("force") or "").lower() in ("1", "true", "yes")
+            self.json(updates.check_for_updates(force=force))
         elif parts == ["api", "nedo", "status"]:
             from freehand.integrations import nedo_bridge
             self.json(nedo_bridge.nedo_status(hub.toolpacks.root))

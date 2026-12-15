@@ -91,7 +91,15 @@
     pickFolder: () => invokeAsync("pickFolder"),
     saveAs: (name) => invokeAsync("saveAs", String(name || "download")),
     restartService: () => invokeAsync("restartService"),
-    checkUpdates: () => Promise.resolve({ available: false, channel: "android" }),
+    checkUpdates: async (force = true) => {
+      try {
+        const res = await fetch(`/api/updates/check${force ? "?force=1" : ""}`, { credentials: "same-origin" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } catch {
+        return { available: false, channel: "android", message: "Could not check for updates right now." };
+      }
+    },
     setShortcuts: () => Promise.resolve(true),
 
     saveUIState: (changes) => {
